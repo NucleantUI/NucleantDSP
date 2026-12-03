@@ -49,8 +49,9 @@ for NucleantFM; a `.syx` file of your own, read by ``DX7Bank`` or
 from the init voice a new `DX7Patch()` is.
 
 NucleantFM is written in Swift alone and depends only on AudioProtocols.
-Its engine works in fixed point and makes nothing while it plays; its
-operators run four samples at a time on the standard library's SIMD types.
+Its engine works in fixed point and makes nothing while it plays. On the
+standard library's SIMD types, its operators run four samples at a time
+and the six operators' envelopes move in one step.
 
 ### Where it comes from
 

@@ -154,7 +154,7 @@ voice.processors.0.close()
 - **Swift alone**, depending only on AudioProtocols: it builds wherever
   the rest does, Android and WebAssembly too. It plays at any sample rate,
   makes nothing while it plays, and runs its operators four samples at a
-  time on `SIMD4`.
+  time on `SIMD4` and the six operators' envelopes in one step on `SIMD8`.
 
 Its engine is rewritten from
 [msfa](https://github.com/google/music-synthesizer-for-android), Google's

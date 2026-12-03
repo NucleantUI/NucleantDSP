@@ -55,7 +55,6 @@ struct Modulation: Sendable {
 /// pitch envelope, from a key going down to the last of its release.
 struct Note: Sendable {
     private struct Part: Sendable {
-        var envelope = AmplitudeEnvelope()
         /// Q24 octaves, 0 at 1 Hz.
         var pitch: Int32 = 0
         /// Where a glide to `pitch` has come.
@@ -65,6 +64,7 @@ struct Note: Sendable {
     }
 
     private var parts = Six(repeating: Part())
+    private var envelopes = AmplitudeEnvelopes()
     private var operators = Six(repeating: OperatorState())
     private var pitchEnvelope = PitchEnvelope()
     private var feedback = SIMD2<Int32>()
@@ -92,7 +92,7 @@ struct Note: Sendable {
     func isPlaying(tables: Tables) -> Bool {
         guard isStarted else { return false }
         for index in 0..<6 where tables.algorithms[algorithm * 6 + index] & 0x03 == 0 {
-            if parts[index].envelope.isActive { return true }
+            if envelopes.isActive(index) { return true }
         }
         return false
     }
@@ -112,8 +112,8 @@ struct Note: Sendable {
         self.pitch = pitch
         for index in 0..<6 {
             let source = patch[operator: 6 - index]
-            parts[index].envelope.start(
-                rates: source.envelope.rates, levels: source.envelope.levels,
+            envelopes.start(
+                index, rates: source.envelope.rates, levels: source.envelope.levels,
                 outputLevel: Note.outputLevel(of: source, key: key, velocity: velocity, tables: tables),
                 rateScaling: Note.rateScaling(key: key, sensitivity: source.rateScaling.held(to: 0...7)),
                 tables: tables, clock: clock
@@ -149,11 +149,11 @@ struct Note: Sendable {
             let levels = source.envelope.levels
             let outputLevel = Note.outputLevel(of: source, key: key, velocity: velocity, tables: tables)
             let rateScaling = Note.rateScaling(key: key, sensitivity: source.rateScaling.held(to: 0...7))
-            let envelope = parts[index].envelope
-            if envelope.rates != rates || envelope.levels != levels
-                || envelope.outputLevel != outputLevel || envelope.rateScaling != rateScaling {
-                parts[index].envelope.update(
-                    rates: rates, levels: levels, outputLevel: outputLevel, rateScaling: rateScaling,
+            if envelopes.differs(
+                index, rates: rates, levels: levels, outputLevel: outputLevel, rateScaling: rateScaling
+            ) {
+                envelopes.update(
+                    index, rates: rates, levels: levels, outputLevel: outputLevel, rateScaling: rateScaling,
                     tables: tables, clock: clock
                 )
             }
@@ -164,9 +164,7 @@ struct Note: Sendable {
 
     /// The key goes up: every envelope makes for its last level.
     mutating func release(tables: Tables, clock: Clock) {
-        for index in 0..<6 {
-            parts[index].envelope.key(down: false, tables: tables, clock: clock)
-        }
+        envelopes.release(tables: tables, clock: clock)
         pitchEnvelope.key(down: false, tables: tables, clock: clock)
     }
 
@@ -229,10 +227,11 @@ struct Note: Sendable {
         let bias = UInt32(truncatingIfNeeded: (modulation.envelopeBias + 1) << 17)
         amplitudeModulation = max((1 << 24) &- bias, amplitudeModulation)
 
+        // All six envelopes in one step: one that is switched off goes on,
+        // unheard.
+        let levels = envelopes.next(tables: tables, clock: clock)
         for index in 0..<6 {
             guard switches & (1 << UInt8(index)) != 0 else {
-                // Its envelope goes on, unheard.
-                _ = parts[index].envelope.next(tables: tables, clock: clock)
                 operators[index].level = 0
                 continue
             }
@@ -257,7 +256,7 @@ struct Note: Sendable {
                 operators[index].step = tables.phaseStep(pitch &+ pitchModulation, scale: clock.frequencyScale)
             }
 
-            var level = parts[index].envelope.next(tables: tables, clock: clock)
+            var level = levels[index]
             let sensitivity = parts[index].amplitudeSensitivity
             if sensitivity != 0 {
                 let amount = UInt32(truncatingIfNeeded: (UInt64(amplitudeModulation) * UInt64(sensitivity)) >> 24)
@@ -305,7 +304,7 @@ struct Note: Sendable {
     /// An operator's level for a key and a velocity, in the envelope's
     /// 32nds of a step.
     private static func outputLevel(of source: DX7Operator, key: Int32, velocity: Int32, tables: Tables) -> Int32 {
-        var level = AmplitudeEnvelope.scaled(source.outputLevel.held(to: 0...99), tables: tables)
+        var level = AmplitudeEnvelopes.scaled(source.outputLevel.held(to: 0...99), tables: tables)
         level += levelScaling(source.levelScaling, key: key, tables: tables)
         level = min(127, level)
         level = level << 5

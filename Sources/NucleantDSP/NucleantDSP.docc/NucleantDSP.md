@@ -31,6 +31,23 @@ let player = try AudioPlayer(voice, channels: 2)
 try player.start()
 ```
 
+A setup can also be written as a block, one processor a line, with
+``Chain`` and ``Mixer``:
+
+```swift
+var voice = Chain {
+    Mixer(levels: [0.3, 0.3, 0.2]) {
+        Oscillator(.sawtooth, frequency: 110)
+        PulseOscillator(frequency: 110.64)
+        Supersaw(frequency: 55)
+    }
+    LadderFilter(cutoff: 800, resonance: 0.5)
+    Envelope(attack: 0.01, decay: 0.3, sustain: 0.6, release: 0.5)
+    Reverb(roomSize: 0.7, mix: 0.25)
+}
+voice.processors.2.open()
+```
+
 The processors are written three ways, and you use them all the same way:
 
 - **Swift**: ``Oscillator``, ``PulseOscillator``, ``Supersaw``, ``Envelope``,
@@ -38,7 +55,7 @@ The processors are written three ways, and you use them all the same way:
   ``ChebyshevI``, ``ChebyshevII``, ``Elliptic``, ``Bessel``, ``Legendre``),
   ``MoogLadder``, ``ThreePoleLowPass``, ``FormantFilter``, ``LinkwitzRiley``,
   ``DCBlocker``, ``ThreeBandEqualizer``, ``TiltEqualizer``, ``Oversampled``,
-  ``Mixer`` and ``Then``. ``Gain``, ``Biquad`` and the designed filters work
+  ``Mixer``, ``Then`` and ``Chain``. ``Gain``, ``Biquad`` and the designed filters work
   on four samples or channels at a time as one vector. See
   <doc:FilterDesigns> for the filters and where each comes from.
 - **C**: ``Delay`` and ``Reverb``, a Freeverb.
@@ -105,7 +122,17 @@ your browser.
 
 - ``Gain``
 - ``Mixer``
+- ``MixerInput``
 - ``Then``
+- ``Chain``
+
+### Setups written as a block
+
+- ``AudioProcessorBuilder``
+- ``ProcessorTuple``
+- ``ChainContent``
+- ``MixerSources``
+- ``MixerPass``
 
 ### Behind the processors
 

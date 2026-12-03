@@ -32,6 +32,31 @@ player.withProcessor { $0.first.first.second.cutoff = 1_600 }
 `then(_:)` runs one processor after another on the same buffer. Every
 processor is a value: a copy carries on from the same state, on its own.
 
+The same can be written as a block, one processor a line. A `Chain` runs
+its block one after the other, and a `Mixer` adds its block together. Each
+processor is kept as the type it is, and reached by its number in the
+block:
+
+```swift
+let voice = Chain {
+    Mixer(levels: [0.3, 0.3, 0.2]) {
+        Oscillator(.sawtooth, frequency: 110)
+        PulseOscillator(frequency: 110.64)
+        Supersaw(frequency: 55)
+    }
+    LadderFilter(cutoff: 800, resonance: 0.5)
+    Delay(time: 0.25, feedback: 0.4, mix: 0.3)
+    Reverb(roomSize: 0.7, mix: 0.25)
+}
+
+let player = try AudioPlayer(voice, channels: 2)
+try player.start()
+player.withProcessor { voice in
+    voice.processors.1.cutoff = 1_600
+    voice.processors.0.inputs.2.level = 0.4
+}
+```
+
 ## Processors
 
 | Processor | Written in | What it does |
@@ -52,7 +77,8 @@ processor is a value: a copy carries on from the same state, on its own.
 | `TiltEqualizer` | Swift | One knob tilting the tone ([musicdsp](https://www.musicdsp.org/en/latest/Filters/267-simple-tilt-equalizer.html)). |
 | `Oversampled` | Swift | Any processor at 2, 4, 8 or 16 times the output's rate, through polyphase half-band filters ([musicdsp](https://www.musicdsp.org/en/latest/Filters/39-polyphase-filters.html)). |
 | `Then` | Swift | Two processors, one after the other. |
-| `Mixer` | Swift | Several processors side by side, each handed the same buffer, added together at their own levels: oscillators mixed, or effects in parallel. |
+| `Chain` | Swift | A block of processors, one after the other, each of its own type. |
+| `Mixer` | Swift | Several processors side by side, each handed the same buffer, added together at their own levels: oscillators mixed, or effects in parallel. From an array, or a block of processors each of its own type. |
 | `StateVariableFilter` | Vult | Low-, high- and band-pass, and notch ([svf.vult](Vult/filters/svf.vult)). |
 | `LadderFilter` | Vult | A four-pole low-pass with resonance ([ladder.vult](Vult/filters/ladder.vult)). |
 | `SoftSaturation` | Vult | 16·tanh(x/16) ([saturate_soft.vult](Vult/effects/saturate_soft.vult)). |
@@ -77,8 +103,8 @@ processor is a value: a copy carries on from the same state, on its own.
 NucleantUI window: eight voices, each three oscillators in a `Mixer` (any
 of the waveforms, the pulse or the supersaw), tuned in semitones and cents,
 through any of fourteen filters, which its own envelope opens, and an amp
-envelope; then an oversampled drive, an EQ, the delay and the reverb, and a
-low cut. The panels after the oscillators are on tabs.
+envelope; then an oversampled drive, and a `Chain` of an EQ, the delay, the
+reverb and a low cut. The panels after the oscillators are on tabs.
 
 - Its knobs and scope are PyShader shaders (`Demo/Shaders`).
 - `Scripts/compile_demo_shaders.py` compiles them to SPIR-V, which is kept

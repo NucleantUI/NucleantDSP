@@ -3,9 +3,9 @@
 //  Synth
 //
 //  The sound: eight voices, each three oscillators mixed, through a filter
-//  and an envelope; the voices summed, then through a drive, an EQ, a delay
-//  and a reverb, and a low cut. Every part is one of NucleantDSP's
-//  processors; this file only wires them together.
+//  and an envelope; the voices summed, then through a drive, and a chain of
+//  an EQ, a delay, a reverb and a low cut. Every part is one of
+//  NucleantDSP's processors; this file only wires them together.
 //  It runs on the audio thread, inside NucleantAudio's `AudioPlayer`.
 //
 
@@ -392,14 +392,19 @@ struct SynthEngine: AudioProcessor {
     private var clipper = CubicClipper().oversampled(4)
     private var folder = Wavefolder(level: 0).oversampled(4)
     private var crusher = Bitcrusher(amount: 0).oversampled(4)
-    /// What a shaper leaves off-centre, taken away.
-    private var dcBlocker = DCBlocker()
-    private var equalizer = ThreeBandEqualizer()
-    private var tilt = TiltEqualizer(frequency: 800)
-    private var delay = Delay(time: 0.3, maximumTime: 1.5)
-    private var reverb = Reverb()
-    private var lowCut = LinkwitzRiley(.highPass, frequency: 20)
-    private var output = Gain()
+    /// Everything after the drive, one after the other, each reached by
+    /// its place here: what a shaper leaves off-centre taken away (0), the
+    /// EQ (1) and the tilt (2), the delay (3), the reverb (4), the low cut
+    /// (5) and the volume (6).
+    private var master = Chain {
+        DCBlocker()
+        ThreeBandEqualizer()
+        TiltEqualizer(frequency: 800)
+        Delay(time: 0.3, maximumTime: 1.5)
+        Reverb()
+        LinkwitzRiley(.highPass, frequency: 20)
+        Gain()
+    }
 
     /// The latest frames of the first channel, oldest first, for the scope:
     /// twice what it shows, so it can start where the wave rises.
@@ -471,29 +476,24 @@ struct SynthEngine: AudioProcessor {
             crusher.processor.amount = amount
             crusher.process(into: &buffer, channels: channels, sampleRate: sampleRate)
         }
-        dcBlocker.process(into: &buffer, channels: channels, sampleRate: sampleRate)
 
-        equalizer.low = settings.eqLow
-        equalizer.mid = settings.eqMid
-        equalizer.high = settings.eqHigh
-        equalizer.process(into: &buffer, channels: channels, sampleRate: sampleRate)
-        tilt.decibels = settings.tilt
-        tilt.process(into: &buffer, channels: channels, sampleRate: sampleRate)
+        // The rest of the chain set to the settings, then run in one go.
+        master.processors.1.low = settings.eqLow
+        master.processors.1.mid = settings.eqMid
+        master.processors.1.high = settings.eqHigh
+        master.processors.2.decibels = settings.tilt
 
-        delay.time = settings.delayTime
-        delay.feedback = settings.delayFeedback
-        delay.mix = settings.delayMix
-        delay.process(into: &buffer, channels: channels, sampleRate: sampleRate)
+        master.processors.3.time = settings.delayTime
+        master.processors.3.feedback = settings.delayFeedback
+        master.processors.3.mix = settings.delayMix
 
-        reverb.roomSize = settings.reverbSize
-        reverb.damping = settings.reverbDamping
-        reverb.mix = settings.reverbMix
-        reverb.process(into: &buffer, channels: channels, sampleRate: sampleRate)
+        master.processors.4.roomSize = settings.reverbSize
+        master.processors.4.damping = settings.reverbDamping
+        master.processors.4.mix = settings.reverbMix
 
-        lowCut.frequency = settings.lowCut
-        lowCut.process(into: &buffer, channels: channels, sampleRate: sampleRate)
-        output.level = settings.volume
-        output.process(into: &buffer, channels: channels, sampleRate: sampleRate)
+        master.processors.5.frequency = settings.lowCut
+        master.processors.6.level = settings.volume
+        master.process(into: &buffer, channels: channels, sampleRate: sampleRate)
 
         // The scope keeps the newest frames: shift the old ones down, and
         // the new ones in behind them.

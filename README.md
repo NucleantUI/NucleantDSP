@@ -167,3 +167,11 @@ cutoff there at the output's actual rate.
   [atosynth](https://atosynth.blogspot.com/2026/02/the-super-saw-code.html),
   and Adam Szabo's high-pass.
 - `Reverb` follows Jezar at Dreampoint's Freeverb, which is public domain.
+- NucleantFM's `DX7` engine is rewritten in Swift from
+  [msfa](https://github.com/google/music-synthesizer-for-android), Google's
+  "music synthesizer for Android", as kept and improved in
+  [Dexed](https://github.com/asb2m10/dexed) by Pascal Gauthier: Apache
+  License 2.0, Copyright 2012, 2013 Google Inc., Copyright 2014-2025 Pascal
+  Gauthier, Copyright 2019 Jean Pierre Cimalando
+  ([Licenses/msfa.txt](Licenses/msfa.txt)). Only Dexed's msfa folder is
+  used; the rest of Dexed is GPL and none of it is here.

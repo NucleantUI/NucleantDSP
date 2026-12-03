@@ -22,6 +22,12 @@ let package = Package(
             name: "NucleantDSP",
             targets: ["NucleantDSP"]
         ),
+        // FM synthesis: `DX7`, a six-operator voice that sits where an
+        // oscillator does. On its own, or with NucleantDSP around it.
+        .library(
+            name: "NucleantFM",
+            targets: ["NucleantFM"]
+        ),
     ],
     dependencies: [
         // Only its AudioProtocols product: no platform target of
@@ -44,9 +50,23 @@ let package = Package(
                 "CNucleantDSP",
             ]
         ),
+        // Swift only, and only AudioProtocols under it.
+        .target(
+            name: "NucleantFM",
+            dependencies: [
+                .product(name: "AudioProtocols", package: "NucleantAudio"),
+            ]
+        ),
         .testTarget(
             name: "NucleantDSPTests",
             dependencies: ["NucleantDSP"]
+        ),
+        .testTarget(
+            name: "NucleantFMTests",
+            dependencies: ["NucleantFM", "NucleantDSP"],
+            // Renders of the engine NucleantFM is rewritten from, to hold
+            // it against (Reference/README.md).
+            resources: [.copy("Reference")]
         ),
     ],
     swiftLanguageModes: [.v6]

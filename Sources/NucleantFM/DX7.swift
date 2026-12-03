@@ -51,6 +51,17 @@ public struct DX7: AudioProcessor {
     /// In semitones, up or down: moves the note that plays, and the ones
     /// after it.
     public var pitchBend: Float = 0
+    /// In cents, up or down: the voice's tuning against the others.
+    public var tune: Float = 0
+    /// A glide into each note from the one this voice played before.
+    public var portamento = DX7Portamento()
+
+    /// What a player moves while the voice sounds. Each does nothing until
+    /// it is given a range and a destination.
+    public var modulationWheel = DX7ModulationSource()
+    public var footController = DX7ModulationSource()
+    public var breathController = DX7ModulationSource()
+    public var aftertouch = DX7ModulationSource()
 
     private let tables = Tables.shared
     private var clock = Clock()
@@ -69,6 +80,8 @@ public struct DX7: AudioProcessor {
     private var isClosing = false
     /// The patch has changed since the engine last took it.
     private var isChanged = false
+    /// The portamento the glide's step was worked out for, and the step.
+    private var glide: (portamento: DX7Portamento, sampleRate: Double, step: Int32)?
 
     /// Three blocks: the one that plays, and the two the operators
     /// modulate each other through.
@@ -185,6 +198,22 @@ public struct DX7: AudioProcessor {
         swap(&blocks, &self.blocks)
     }
 
+    /// How far a glide moves in a block, worked out again only when the
+    /// portamento or the rate has changed.
+    private mutating func glideStep() -> Int32 {
+        if let glide, glide.portamento == portamento, glide.sampleRate == clock.sampleRate {
+            return glide.step
+        }
+        var step = clock.quickestGlide
+        if portamento.time > 0 {
+            // The DX7's 0…99 over the 0…127 the glide's curve is written in.
+            let time = Int32((Double(portamento.time.held(to: 0...99)) * 127 / 99).rounded())
+            step = clock.glideStep(time: time, isGlissando: portamento.isGlissando)
+        }
+        glide = (portamento, clock.sampleRate, step)
+        return step
+    }
+
     /// The next block: the keys that went down or up since the last, the
     /// patch if it changed, then the LFO and the note.
     ///
@@ -201,7 +230,7 @@ public struct DX7: AudioProcessor {
         if let key = starting {
             lfo.keyDown()
             note.start(
-                patch, key: key.key, velocity: key.velocity, pitch: key.pitch, glides: false,
+                patch, key: key.key, velocity: key.velocity, pitch: key.pitch, glides: portamento.time > 0,
                 tables: tables, clock: clock
             )
             if patch.oscillatorKeySync {
@@ -222,7 +251,14 @@ public struct DX7: AudioProcessor {
 
         var modulation = Modulation()
         modulation.pitch = Int32(Double(pitchBend) * Double(1 << 24) / 12)
-        modulation.glideStep = clock.quickestGlide
+            &+ Int32(Double(tune) * Double(1 << 24) / 1_200)
+        var isFirstBias = true
+        modulation.add(modulationWheel, isFirstBias: &isFirstBias)
+        modulation.add(breathController, isFirstBias: &isFirstBias)
+        modulation.add(footController, isFirstBias: &isFirstBias)
+        modulation.add(aftertouch, isFirstBias: &isFirstBias)
+        modulation.glideStep = glideStep()
+        modulation.isGlissando = portamento.time > 0 && portamento.isGlissando
         note.play(
             into: block, buses: block + Tables.block,
             lfo: lfoValue, lfoDelay: lfoDelay, modulation: modulation, tables: tables, clock: clock

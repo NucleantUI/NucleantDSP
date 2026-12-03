@@ -16,20 +16,36 @@ All values are little-endian:
     u32  number of events
     events, 8 bytes each, in order:
         u32  the block it happens before
-        u8   0 key down (a: MIDI note, b: velocity) · 1 key up ·
-             2 patch (a: its index) · 3 pitch bend (a | b << 7, 14 bits
-             around 8192, two semitones either way)
+        u8   what happens, see below
         u8   a
         u8   b
-        u8   unused
+        u8   c
     u32  number of patches
     patches, 156 bytes each: the DX7's 155 voice parameters, then a bit
         for each operator that is on, operator 6 the lowest
     u32  for every block, FNV-1a over its 64 samples (the engine's 32-bit
          integers, low byte first)
 
-In a block, a patch change comes first, then the key going down, then the
-key going up.
+What happens:
+
+    0   key down. a: MIDI note, b: velocity
+    1   key up
+    2   patch. a: its index
+    3   pitch bend. a | b << 7: 14 bits around 8192, two semitones
+        either way
+    4   modulation wheel. a: 0…127
+    5   aftertouch. a: 0…127
+    6   breath controller. a: 0…127
+    7   foot controller. a: 0…127
+    8   what a source does. a: 0 wheel, 1 foot, 2 breath, 3 aftertouch;
+        b: its range, 0…99; c: bit 0 pitch, bit 1 amplitude, bit 2
+        envelope bias
+    9   portamento. a: on or off; b: its time, 0…127; c: glissando
+    10  tuning. a, b, c: 24 bits, signed, high byte first, of an octave
+        in 2²⁴
+
+In a block, the patch and the controls change first, then the key goes
+down, then the key goes up.
 
 ## The bank
 

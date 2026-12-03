@@ -11,6 +11,7 @@ struct ReferenceCase {
         var kind: UInt8
         var a: UInt8
         var b: UInt8
+        var c: UInt8
     }
 
     var sampleRate: Double
@@ -33,7 +34,7 @@ struct ReferenceCase {
         events = (0..<eventCount).map { _ in
             let block = word()
             defer { at += 4 }
-            return Event(block: block, kind: bytes[at], a: bytes[at + 1], b: bytes[at + 2])
+            return Event(block: block, kind: bytes[at], a: bytes[at + 1], b: bytes[at + 2], c: bytes[at + 3])
         }
         let patchCount = word()
         patches = try (0..<patchCount).map { _ in
@@ -65,6 +66,26 @@ struct ReferenceCase {
                 case 2: voice.patch = patches[Int(event.a)]
                 // Fourteen bits around 8192, over a range of two semitones.
                 case 3: voice.pitchBend = Float((Int(event.a) | Int(event.b) << 7) - 8192) / 8192 * 2
+                case 4: voice.modulationWheel.value = Float(event.a) / 127
+                case 5: voice.aftertouch.value = Float(event.a) / 127
+                case 6: voice.breathController.value = Float(event.a) / 127
+                case 7: voice.footController.value = Float(event.a) / 127
+                case 8:
+                    let destinations = DX7ModulationSource.Destinations(rawValue: Int(event.c))
+                    switch event.a {
+                    case 0: (voice.modulationWheel.range, voice.modulationWheel.destinations) = (Int(event.b), destinations)
+                    case 1: (voice.footController.range, voice.footController.destinations) = (Int(event.b), destinations)
+                    case 2: (voice.breathController.range, voice.breathController.destinations) = (Int(event.b), destinations)
+                    default: (voice.aftertouch.range, voice.aftertouch.destinations) = (Int(event.b), destinations)
+                    }
+                case 9:
+                    // The time whose place on the glide's curve is `b`.
+                    let time = (0...99).first { Int((Double($0) * 127 / 99).rounded()) == Int(event.b) } ?? 0
+                    voice.portamento = DX7Portamento(time: event.a != 0 ? time : 0, isGlissando: event.c != 0)
+                case 10:
+                    // 24 bits, signed, of an octave in 2²⁴.
+                    let units = Int(Int8(bitPattern: event.a)) << 16 | Int(event.b) << 8 | Int(event.c)
+                    voice.tune = Float(units) * 1_200 / Float(1 << 24)
                 default: Issue.record("An event this test does not know: \(event.kind)")
                 }
                 next += 1
@@ -99,6 +120,7 @@ struct ReferenceCase {
     @Test(arguments: [
         "init", "algorithms", "feedback", "pitches", "scaling", "envelopes", "pitch-envelope",
         "lfo", "free-running", "switches", "transpose", "pitch-bend", "live-change", "random",
+        "modulation-sources", "portamento", "tune",
     ])
     func playsAsTheOriginalDoes(_ name: String) throws {
         let reference = try ReferenceCase(named: name)

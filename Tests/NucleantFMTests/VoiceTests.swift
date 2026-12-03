@@ -270,6 +270,86 @@ private func timeToHalf(_ patch: DX7Patch, sampleRate: Double) -> Double {
         #expect(played == expected)
     }
 
+    @Test func tuneMovesThePitchInCents() {
+        var voice = DX7()
+        voice.tune = 50
+        voice.open(note: 69)
+        let samples = render(&voice, frames: 44_100)
+        #expect(abs(frequency(of: Array(samples.dropFirst(2_000)), sampleRate: 44_100) - 440 * pow(2, 0.5 / 12)) < 0.05)
+    }
+
+    @Test func aModulationSourceDoesNothingUntilItIsSetUp() {
+        var plain = DX7()
+        plain.open(note: 60)
+        let expected = render(&plain, frames: 8_000)
+
+        var moved = DX7()
+        moved.modulationWheel.value = 1
+        moved.aftertouch = DX7ModulationSource(value: 1, range: 99)
+        moved.breathController = DX7ModulationSource(value: 1, range: 0, destinations: [.pitch, .amplitude])
+        moved.open(note: 60)
+        #expect(render(&moved, frames: 8_000) == expected)
+    }
+
+    @Test func theModulationWheelBringsInVibrato() {
+        // How far the time between upward crossings swings.
+        func swing(wheel: Float) -> Double {
+            var voice = DX7()
+            voice.lfo = DX7LFO(speed: 60, waveform: .sine)
+            voice.pitchModulationSensitivity = 5
+            voice.modulationWheel = DX7ModulationSource(value: wheel, range: 99, destinations: .pitch)
+            voice.open(note: 69)
+            let samples = render(&voice, frames: 44_100)
+            var crossings: [Int] = []
+            for index in 1..<samples.count where samples[index - 1] < 0 && samples[index] >= 0 {
+                crossings.append(index)
+            }
+            let periods = zip(crossings.dropFirst(), crossings).map { $0 - $1 }
+            return Double(periods.max()! - periods.min()!)
+        }
+        #expect(swing(wheel: 0) <= 1)
+        #expect(swing(wheel: 1) > 5)
+        #expect(swing(wheel: 1) > swing(wheel: 0.3))
+    }
+
+    @Test func anEnvelopeBiasHoldsAnOperatorDownUntilItIsOpened() {
+        func level(breath: Float) -> Float {
+            var voice = DX7()
+            voice.op1.amplitudeModulationSensitivity = 3
+            voice.breathController = DX7ModulationSource(value: breath, range: 99, destinations: .envelopeBias)
+            voice.open(note: 60)
+            return peak(render(&voice, frames: 8_000))
+        }
+        // Nearly its full eighth: a range of 99 stops just short of open.
+        #expect(level(breath: 1) > 0.1)
+        #expect(level(breath: 0.5) < level(breath: 1))
+        #expect(level(breath: 0) < level(breath: 0.5) / 4)
+    }
+
+    @Test func portamentoGlidesFromTheLastNote() {
+        func pitches(_ portamento: DX7Portamento) -> (early: Double, late: Double) {
+            var voice = DX7()
+            voice.portamento = portamento
+            voice.open(note: 45)
+            _ = render(&voice, frames: 8_000)
+            voice.open(note: 69)
+            let early = frequency(of: render(&voice, frames: 2_000), sampleRate: 44_100)
+            _ = render(&voice, frames: 80_000)
+            let late = frequency(of: render(&voice, frames: 8_000), sampleRate: 44_100)
+            return (early, late)
+        }
+        // Without it the new note is there at once; with it, it starts out
+        // near the old one, and gets there in the end.
+        let direct = pitches(DX7Portamento())
+        #expect(abs(direct.early - 440) < 3)
+        let glided = pitches(DX7Portamento(time: 60))
+        #expect(glided.early < 300 && glided.early > 105)
+        #expect(abs(glided.late - 440) < 0.1)
+        let stepped = pitches(DX7Portamento(time: 60, isGlissando: true))
+        #expect(stepped.early < 300)
+        #expect(abs(stepped.late - 440) < 0.1)
+    }
+
     @Test func goesWhereverAnOscillatorGoes() {
         var plain = DX7()
         plain.open(note: 60)

@@ -28,6 +28,25 @@ struct Modulation: Sendable {
     var glideStep: Int32 = 0
     /// Whether a glide moves in semitones.
     var isGlissando = false
+
+    /// Takes in a modulation source: of each thing it moves, the most any
+    /// source asks for. The first to bias the envelopes takes them over
+    /// from being fully open.
+    mutating func add(_ source: DX7ModulationSource, isFirstBias: inout Bool) {
+        let steps = Int32((min(max(source.value, 0), 1) * 127).rounded())
+        let range = Float(0.01 * Double(source.range.held(to: 0...99)))
+        let total = Int32(Float(steps) * range)
+        if source.destinations.contains(.amplitude) {
+            amplitudeDepth = max(amplitudeDepth, total)
+        }
+        if source.destinations.contains(.pitch) {
+            pitchDepth = max(pitchDepth, total)
+        }
+        if source.destinations.contains(.envelopeBias) {
+            envelopeBias = isFirstBias ? total : max(envelopeBias, total)
+            isFirstBias = false
+        }
+    }
 }
 
 /// One note of a DX7 voice: its six operators, their envelopes and the

@@ -157,8 +157,17 @@ public struct DX7: AudioProcessor {
                     let source = block + (Tables.block - pending)
                     let destination = samples + frame * channels
                     if channels == 1 {
-                        for index in 0..<count {
+                        var index = 0
+                        let gains = SIMD4<Float>(repeating: gain)
+                        while index + 4 <= count {
+                            let four = UnsafeRawPointer(source + index).loadUnaligned(as: SIMD4<Int32>.self)
+                            UnsafeMutableRawPointer(destination + index)
+                                .storeBytes(of: SIMD4<Float>(four) * gains, as: SIMD4<Float>.self)
+                            index += 4
+                        }
+                        while index < count {
                             destination[index] = Float(source[index]) * gain
+                            index += 1
                         }
                     } else {
                         for index in 0..<count {

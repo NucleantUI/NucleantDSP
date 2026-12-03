@@ -19,33 +19,53 @@ struct OperatorState: Sendable {
     var phase: Int32 = 0
 }
 
-/// A block of an operator that nothing modulates.
+/// Four sines at once: the table read for each, the rest as one.
+@inline(__always)
+private func sines(_ phases: SIMD4<Int32>, _ table: UnsafePointer<Int32>) -> SIMD4<Int32> {
+    let low = phases & 0x3fff
+    let index = (phases &>> 13) & 0x7fe
+    let first = Int(index[0]), second = Int(index[1]), third = Int(index[2]), fourth = Int(index[3])
+    let step = SIMD4(table[first], table[second], table[third], table[fourth])
+    let value = SIMD4(table[first + 1], table[second + 1], table[third + 1], table[fourth + 1])
+    // A step times fourteen bits stays inside 32.
+    return value &+ ((step &* low) &>> 14)
+}
+
+/// Four samples at their gains, Q24 times Q24.
+@inline(__always)
+private func scaled(_ samples: SIMD4<Int32>, by gains: SIMD4<Int32>) -> SIMD4<Int32> {
+    let product = SIMD4<Int64>(truncatingIfNeeded: samples) &* SIMD4<Int64>(truncatingIfNeeded: gains)
+    return SIMD4<Int32>(truncatingIfNeeded: product &>> 24)
+}
+
+/// 1, 2, 3, 4: the samples of a group of four, counted from the one before.
+private let ramp = SIMD4<Int32>(1, 2, 3, 4)
+
+/// A block of an operator that nothing modulates, four samples at a time.
 @inline(__always)
 func playOperator(
     into output: UnsafeMutablePointer<Int32>, phase: Int32, step: Int32, from gain1: Int32, to gain2: Int32,
     adding: Bool, sine: UnsafePointer<Int32>
 ) {
     let gainStep = (gain2 &- gain1 &+ Int32(Tables.block >> 1)) >> Tables.blockShift
-    var gain = gain1
-    var phase = phase
-    if adding {
-        for index in 0..<Tables.block {
-            gain &+= gainStep
-            let y = Tables.sine(phase, sine)
-            output[index] &+= Int32(truncatingIfNeeded: (Int64(y) &* Int64(gain)) &>> 24)
-            phase &+= step
+    var gains = SIMD4(repeating: gain1) &+ ramp &* gainStep
+    var phases = SIMD4(repeating: phase) &+ (ramp &- 1) &* step
+    let gainSteps = SIMD4(repeating: gainStep &* 4)
+    let steps = SIMD4(repeating: step &* 4)
+    let out = UnsafeMutableRawPointer(output)
+    for offset in stride(from: 0, to: Tables.block * 4, by: 16) {
+        var samples = scaled(sines(phases, sine), by: gains)
+        if adding {
+            samples &+= out.loadUnaligned(fromByteOffset: offset, as: SIMD4<Int32>.self)
         }
-    } else {
-        for index in 0..<Tables.block {
-            gain &+= gainStep
-            let y = Tables.sine(phase, sine)
-            output[index] = Int32(truncatingIfNeeded: (Int64(y) &* Int64(gain)) &>> 24)
-            phase &+= step
-        }
+        out.storeBytes(of: samples, toByteOffset: offset, as: SIMD4<Int32>.self)
+        gains &+= gainSteps
+        phases &+= steps
     }
 }
 
-/// A block of an operator whose phase `input` modulates.
+/// A block of an operator whose phase `input` modulates, four samples at
+/// a time.
 @inline(__always)
 func playOperator(
     into output: UnsafeMutablePointer<Int32>, modulatedBy input: UnsafePointer<Int32>,
@@ -53,22 +73,21 @@ func playOperator(
     adding: Bool, sine: UnsafePointer<Int32>
 ) {
     let gainStep = (gain2 &- gain1 &+ Int32(Tables.block >> 1)) >> Tables.blockShift
-    var gain = gain1
-    var phase = phase
-    if adding {
-        for index in 0..<Tables.block {
-            gain &+= gainStep
-            let y = Tables.sine(phase &+ input[index], sine)
-            output[index] &+= Int32(truncatingIfNeeded: (Int64(y) &* Int64(gain)) &>> 24)
-            phase &+= step
+    var gains = SIMD4(repeating: gain1) &+ ramp &* gainStep
+    var phases = SIMD4(repeating: phase) &+ (ramp &- 1) &* step
+    let gainSteps = SIMD4(repeating: gainStep &* 4)
+    let steps = SIMD4(repeating: step &* 4)
+    let out = UnsafeMutableRawPointer(output)
+    let modulation = UnsafeRawPointer(input)
+    for offset in stride(from: 0, to: Tables.block * 4, by: 16) {
+        let modulated = phases &+ modulation.loadUnaligned(fromByteOffset: offset, as: SIMD4<Int32>.self)
+        var samples = scaled(sines(modulated, sine), by: gains)
+        if adding {
+            samples &+= out.loadUnaligned(fromByteOffset: offset, as: SIMD4<Int32>.self)
         }
-    } else {
-        for index in 0..<Tables.block {
-            gain &+= gainStep
-            let y = Tables.sine(phase &+ input[index], sine)
-            output[index] = Int32(truncatingIfNeeded: (Int64(y) &* Int64(gain)) &>> 24)
-            phase &+= step
-        }
+        out.storeBytes(of: samples, toByteOffset: offset, as: SIMD4<Int32>.self)
+        gains &+= gainSteps
+        phases &+= steps
     }
 }
 

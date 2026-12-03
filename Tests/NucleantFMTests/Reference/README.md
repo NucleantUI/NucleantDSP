@@ -30,3 +30,11 @@ All values are little-endian:
 
 In a block, a patch change comes first, then the key going down, then the
 key going up.
+
+## The bank
+
+`bank.syx` is a DX7 bank of 32 voices made at random, and `bank.voices`
+those voices as msfa's own `UnpackPatch` (Google's
+https://github.com/google/music-synthesizer-for-android, `patch.cc`)
+unpacks them: 155 parameters each, one after the other. `SysexTests` reads
+the bank and expects the same.

@@ -157,9 +157,10 @@ Each ends built, tested, committed and pushed.
 9. **The rest of the keyboard.** Modulation wheel, aftertouch, breath and
    foot, each with its range and what it moves (pitch, amplitude, envelope
    bias); portamento and glissando; master tune.
-10. **Demo.** An FM page in the demo synth: the voice's sources gain a
+10. **Demo.** FM pages in the demo synth: the voice's sources gain a
     `DX7` next to the three oscillators, with a patch picker, algorithm and
-    feedback, and a row for each operator. The web build keeps working.
+    feedback, and the operators one at a time (six rows of twelve knobs do
+    not fit the window). The web build keeps working.
 11. **Docs.** README section, a DocC article, `NucleantFM`'s symbols on the
     docs site.
 

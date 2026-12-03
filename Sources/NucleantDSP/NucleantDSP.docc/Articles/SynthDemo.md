@@ -27,11 +27,14 @@ filter and the cubic clipper, a lead through the state variable filter into
 a delay, a slow pad in a large reverb, a pluck, bells folded by the wave
 folder, a square wave through the bit crusher, two supersaws through the
 Moog ladder (Trance), a narrow pulse through the three-pole filter (Acid),
-and the formant filter swept from vowel to vowel (Vowels).
+and the formant filter swept from vowel to vowel (Vowels). The FM presets
+are a DX7 alone, one of
+[NucleantFM](/NucleantDSP/documentation/nucleantfm/)'s patches each: an
+electric piano, a bass, a bell, brass, an organ and a pad.
 
 The oscillators and the scope are always in view; the rest is on tabs: the
 filter and the envelopes; the drive, the EQ and the output; the delay and
-the reverb.
+the reverb; the DX7's voice; and its six operators, one at a time.
 
 ## How it is made
 
@@ -45,8 +48,14 @@ swift run Synth
 **The sound** (`Engine.swift`) is one `AudioProcessor` that the app's
 `AudioPlayer` runs:
 
-- Eight voices. Each is three oscillators mixed by a ``Mixer``, into one of
-  fourteen filters, into an ``Envelope`` for its level: the amp envelope.
+- Eight voices. Each is three oscillators and a DX7 mixed by a ``Mixer``,
+  into one of fourteen filters, into an ``Envelope`` for its level: the
+  amp envelope.
+- The DX7 is NucleantFM's, with its own envelopes. Its Level knob is its
+  place in the mix, and at 0 it is not played. The FM Voice page has its
+  patch, algorithm, feedback and LFO; the FM Operators page one operator's
+  level, pitch and envelope. A turn of any of them is heard in the notes
+  that are held.
 - Every oscillator has its own wave, its tuning from the note in semitones
   and then cents (the fine tune), and its level in the mix. Two sawtooths a
   few cents apart beat against each other; a third an octave down fills out

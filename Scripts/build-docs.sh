@@ -1,7 +1,8 @@
 #!/bin/bash
-# Builds the documentation site for GitHub Pages: the DocC catalog in
-# Sources/NucleantDSP/NucleantDSP.docc with NucleantDSP's symbols, and the
-# demo synth (Demo/), built for WebAssembly, next to it.
+# Builds the documentation site for GitHub Pages: the DocC catalogs of the
+# two libraries (Sources/NucleantDSP/NucleantDSP.docc and
+# Sources/NucleantFM/NucleantFM.docc), each with its symbols, and the demo
+# synth (Demo/), built for WebAssembly, next to them.
 #
 #   Scripts/build-docs.sh [output-dir]
 #
@@ -28,33 +29,44 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUTPUT="$(mkdir -p "${1:-$ROOT/.build/docs-site}" && cd "${1:-$ROOT/.build/docs-site}" && pwd)"
 BASE_PATH="${HOSTING_BASE_PATH:-NucleantDSP}"
-CATALOG="$ROOT/Sources/NucleantDSP/NucleantDSP.docc"
 GRAPHS="$ROOT/.build/symbol-graphs"
-MODULE_GRAPHS="$ROOT/.build/symbol-graphs-NucleantDSP"
+ARCHIVES="$ROOT/.build/docs-archives"
 
-# 1. NucleantDSP's symbol graphs: its own, and its extension to
-#    AudioProtocols' `AudioProcessor` (`then(_:)`). The flags reach every
-#    module the build compiles, so only NucleantDSP's graphs are kept.
-echo "Extracting NucleantDSP's symbols…"
-rm -rf "$GRAPHS" "$MODULE_GRAPHS"
-mkdir -p "$GRAPHS" "$MODULE_GRAPHS"
+# 1. The libraries' symbol graphs: each one's own, and its extensions to
+#    other modules (NucleantDSP's `then(_:)` on AudioProtocols'
+#    `AudioProcessor`). The flags reach every module the build compiles, so
+#    each library's graphs are picked out for its catalog.
+echo "Extracting the symbols…"
+rm -rf "$GRAPHS" "$ARCHIVES"
+mkdir -p "$GRAPHS" "$ARCHIVES"
 cd "$ROOT"
-swift build --target NucleantDSP \
-    -Xswiftc -emit-symbol-graph \
-    -Xswiftc -emit-symbol-graph-dir -Xswiftc "$GRAPHS" \
-    -Xswiftc -symbol-graph-minimum-access-level -Xswiftc public
-cp "$GRAPHS"/NucleantDSP.symbols.json "$MODULE_GRAPHS"/
-cp "$GRAPHS"/NucleantDSP@*.symbols.json "$MODULE_GRAPHS"/ 2>/dev/null || true
+for MODULE in NucleantDSP NucleantFM; do
+    swift build --target "$MODULE" \
+        -Xswiftc -emit-symbol-graph \
+        -Xswiftc -emit-symbol-graph-dir -Xswiftc "$GRAPHS" \
+        -Xswiftc -symbol-graph-minimum-access-level -Xswiftc public
+    mkdir -p "$GRAPHS-$MODULE"
+    rm -f "$GRAPHS-$MODULE"/*
+    cp "$GRAPHS/$MODULE.symbols.json" "$GRAPHS-$MODULE"/
+    cp "$GRAPHS/$MODULE"@*.symbols.json "$GRAPHS-$MODULE"/ 2>/dev/null || true
+done
 
-# 2. The catalog, converted for static hosting under /$BASE_PATH/.
-echo "Converting the catalog…"
+# 2. Each library's catalog, converted for static hosting under
+#    /$BASE_PATH/, then the two put together as one site:
+#    documentation/nucleantdsp and documentation/nucleantfm.
+echo "Converting the catalogs…"
+for MODULE in NucleantDSP NucleantFM; do
+    xcrun docc convert "$ROOT/Sources/$MODULE/$MODULE.docc" \
+        --fallback-display-name "$MODULE" \
+        --fallback-bundle-identifier "org.nucleantui.$MODULE" \
+        --additional-symbol-graph-dir "$GRAPHS-$MODULE" \
+        --transform-for-static-hosting \
+        --hosting-base-path "$BASE_PATH" \
+        --output-path "$ARCHIVES/$MODULE.doccarchive"
+done
 rm -rf "$OUTPUT"
-xcrun docc convert "$CATALOG" \
-    --fallback-display-name NucleantDSP \
-    --fallback-bundle-identifier org.nucleantui.NucleantDSP \
-    --additional-symbol-graph-dir "$MODULE_GRAPHS" \
-    --transform-for-static-hosting \
-    --hosting-base-path "$BASE_PATH" \
+xcrun docc merge "$ARCHIVES/NucleantDSP.doccarchive" "$ARCHIVES/NucleantFM.doccarchive" \
+    --synthesized-landing-page-name NucleantDSP \
     --output-path "$OUTPUT"
 
 # The site's root opens the documentation rather than DocC's empty route.

@@ -10,6 +10,9 @@ and NucleantDSP never depends on any of NucleantAudio's platform targets.
 .package(url: "https://github.com/NucleantUI/NucleantDSP.git", .upToNextMinor(from: "0.0.0"))
 ```
 
+The package has a second library, [NucleantFM](#nucleantfm): a DX7 voice
+that goes wherever an oscillator goes.
+
 Documentation, with the demo synth running in your browser:
 https://nucleantui.github.io/NucleantDSP/
 
@@ -108,11 +111,66 @@ oscillators.inputs.2[0].source.frequency = 221
 | `Delay` | C | A feedback delay line per channel. It reads between samples. |
 | `Reverb` | C | Freeverb: eight combs and four allpasses per side. |
 
+## NucleantFM
+
+`DX7` is one voice of a DX7: six sine operators that modulate each other,
+wired by one of 32 algorithms, each with its own envelope. It is an
+`AudioProcessor` like the rest, in a library of its own:
+
+```swift
+.product(name: "NucleantFM", package: "NucleantDSP"),
+```
+
+```swift
+import NucleantDSP
+import NucleantFM
+
+var voice = Chain {
+    DX7(.electricPiano)
+    Reverb(roomSize: 0.6, mix: 0.2)
+}
+voice.processors.0.open(note: 60, velocity: 100)
+// …
+voice.processors.0.close()
+```
+
+- **One note a voice.** `open(note:velocity:)` or
+  `open(frequency:velocity:)` starts it, `close()` releases it, and the
+  patch's own envelopes do the rest. `isActive` is true until the release
+  has run out. Polyphony is several voices, in a `Mixer` or however you
+  keep them.
+- **Every parameter a property**, in the DX7's own numbers, to change
+  while a note plays: `voice.algorithm = 5`, `voice.feedback = 6`,
+  `voice.op2.outputLevel = 82`. `voice.patch` is all of them at once, a
+  `DX7Patch`: plain data, `Codable`.
+- **Patches.** Six come with it (`DX7Patch.library`: an electric piano, a
+  bass, a bell, brass, an organ and a pad). `DX7Bank(sysex:)` and
+  `DX7Patch(sysex:)` read the `.syx` files DX7 voices are passed around
+  in, and write them. It comes with no DX7 factory voices, which are
+  Yamaha's.
+- **What a player moves.** `pitchBend`, `tune`, `portamento`, and the
+  modulation wheel, foot, breath and aftertouch, each with a range and
+  what it moves.
+- **Swift alone**, depending only on AudioProtocols: it builds wherever
+  the rest does, Android and WebAssembly too. It plays at any sample rate,
+  makes nothing while it plays, and runs its operators four samples at a
+  time on `SIMD4` and the six operators' envelopes in one step on `SIMD8`.
+
+Its engine is rewritten from
+[msfa](https://github.com/google/music-synthesizer-for-android), Google's
+"music synthesizer for Android", as kept and improved in
+[Dexed](https://github.com/asb2m10/dexed) (Apache License 2.0, see
+[Licenses](#licenses)). The tests play it against that engine and expect
+the same samples. It plays DX7 patches and is not made or endorsed by
+Yamaha, whose name DX7 is.
+
 ## Layout
 
 - **NucleantDSP**: the processors, as `AudioProcessor`s. It re-exports
   AudioProtocols. Its vectors are the standard library's SIMD types
   (`SIMD4<Float>`), the same on every platform, with no simd module.
+- **NucleantFM**: the DX7 voice, in Swift. It depends on AudioProtocols
+  alone, not on NucleantDSP.
 - **CNucleantDSP**: the processors written in C, and the Vult ones. Swift
   imports only its plain C header (`include/CNucleantDSP.h`), so neither
   NucleantDSP nor anything using it needs C++ interop.
@@ -120,11 +178,13 @@ oscillators.inputs.2[0].source.frequency = 221
 ## Demo
 
 [Demo/](Demo) is a polyphonic synth made of these processors, with a
-NucleantUI window: eight voices, each three oscillators in a `Mixer` (any
-of the waveforms, the pulse or the supersaw), tuned in semitones and cents,
-through any of fourteen filters, which its own envelope opens, and an amp
-envelope; then an oversampled drive, and a `Chain` of an EQ, the delay, the
-reverb and a low cut. The panels after the oscillators are on tabs.
+NucleantUI window: eight voices, each three oscillators (any of the
+waveforms, the pulse or the supersaw, tuned in semitones and cents) and a
+`DX7` in a `Mixer`, through any of fourteen filters, which its own envelope
+opens, and an amp envelope; then an oversampled drive, and a `Chain` of an
+EQ, the delay, the reverb and a low cut. The panels after the oscillators
+are on tabs, two of them the DX7's: its voice, and its operators one at a
+time. Six of the presets are the DX7 alone.
 
 - Its knobs and scope are PyShader shaders (`Demo/Shaders`).
 - `Scripts/compile_demo_shaders.py` compiles them to SPIR-V, which is kept
@@ -167,3 +227,11 @@ cutoff there at the output's actual rate.
   [atosynth](https://atosynth.blogspot.com/2026/02/the-super-saw-code.html),
   and Adam Szabo's high-pass.
 - `Reverb` follows Jezar at Dreampoint's Freeverb, which is public domain.
+- NucleantFM's `DX7` engine is rewritten in Swift from
+  [msfa](https://github.com/google/music-synthesizer-for-android), Google's
+  "music synthesizer for Android", as kept and improved in
+  [Dexed](https://github.com/asb2m10/dexed) by Pascal Gauthier: Apache
+  License 2.0, Copyright 2012, 2013 Google Inc., Copyright 2014-2025 Pascal
+  Gauthier, Copyright 2019 Jean Pierre Cimalando
+  ([Licenses/msfa.txt](Licenses/msfa.txt)). Only Dexed's msfa folder is
+  used; the rest of Dexed is GPL and none of it is here.

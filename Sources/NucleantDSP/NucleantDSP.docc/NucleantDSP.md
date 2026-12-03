@@ -67,6 +67,10 @@ The processors are written three ways, and you use them all the same way:
 The <doc:SynthDemo> puts every one of them in a polyphonic synth that runs in
 your browser.
 
+The same package has a second library,
+[NucleantFM](/NucleantDSP/documentation/nucleantfm/): `DX7`, a six-operator
+FM voice that plays DX7 patches and goes wherever an ``Oscillator`` goes.
+
 ## Topics
 
 ### Essentials

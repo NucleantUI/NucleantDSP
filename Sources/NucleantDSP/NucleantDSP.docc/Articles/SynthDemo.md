@@ -67,9 +67,10 @@ swift run Synth
   five octaves.
 - The voices are summed, then go through the chosen shaper
   (``SoftSaturation``, ``CubicClipper``, ``Wavefolder`` or ``Bitcrusher``),
-  each ``Oversampled`` four times over, a ``DCBlocker``, a
-  ``ThreeBandEqualizer`` and a ``TiltEqualizer``, a ``Delay``, a ``Reverb``,
-  a ``LinkwitzRiley`` high-pass for the low cut, and a ``Gain``.
+  each ``Oversampled`` four times over. What follows is one ``Chain``,
+  written as a block: a ``DCBlocker``, a ``ThreeBandEqualizer`` and a
+  ``TiltEqualizer``, a ``Delay``, a ``Reverb``, a ``LinkwitzRiley``
+  high-pass for the low cut, and a ``Gain``.
 - A key steals the oldest voice when all eight are busy.
 
 **The model** (`Model.swift`) is an `@Observable` class. A change to a

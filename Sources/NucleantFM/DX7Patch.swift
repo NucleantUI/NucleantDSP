@@ -76,6 +76,15 @@ public struct DX7Patch: Sendable, Equatable, Codable {
         self.transpose = transpose
     }
 
+    /// Whether the operator numbered `number`, 1…6, is heard in this
+    /// patch's algorithm: a carrier. The others are modulators, which only
+    /// change the tone of the operators they feed.
+    public func isCarrier(operator number: Int) -> Bool {
+        let index = Int(algorithm.held(to: 1...32) - 1) * 6 + 6 - Swift.min(Swift.max(number, 1), 6)
+        // Its sound goes to the output, not to a bus another operator reads.
+        return Tables.shared.algorithms[index] & 0x03 == 0
+    }
+
     /// The operator the DX7 numbers `number`, 1…6: `patch[operator: 3]` is
     /// `patch.op3`.
     public subscript(operator number: Int) -> DX7Operator {
@@ -107,7 +116,7 @@ public struct DX7Patch: Sendable, Equatable, Codable {
 /// more the louder it is.
 public struct DX7Operator: Sendable, Equatable, Codable {
     /// How an operator's pitch is set.
-    public enum Mode: Int, Sendable, Codable {
+    public enum Mode: Int, Sendable, Codable, CaseIterable {
         /// A multiple of the note's pitch.
         case ratio = 0
         /// The same pitch whatever the note.
@@ -209,7 +218,7 @@ public struct DX7Envelope: Sendable, Equatable, Codable {
 /// its own to either side.
 public struct DX7LevelScaling: Sendable, Equatable, Codable {
     /// The shape of one side.
-    public enum Curve: Int, Sendable, Codable {
+    public enum Curve: Int, Sendable, Codable, CaseIterable {
         /// Quieter, the same amount every key.
         case negativeLinear = 0
         /// Quieter, slowly at first and then steeply.
@@ -247,7 +256,7 @@ public struct DX7LevelScaling: Sendable, Equatable, Codable {
 /// A DX7 voice's low frequency oscillator: it moves the pitch (vibrato) and
 /// the operators' levels (tremolo, or a wah on a modulator).
 public struct DX7LFO: Sendable, Equatable, Codable {
-    public enum Waveform: Int, Sendable, Codable {
+    public enum Waveform: Int, Sendable, Codable, CaseIterable {
         case triangle = 0
         case sawtoothDown = 1
         case sawtoothUp = 2

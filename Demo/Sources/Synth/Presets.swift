@@ -4,10 +4,13 @@
 //
 
 import NucleantDSP
+import NucleantFM
 
-/// Starting points, each a whole set of settings.
+/// Starting points, each a whole set of settings. The FM ones are the DX7
+/// alone, one of NucleantFM's patches each, the oscillators silent.
 enum Preset: CaseIterable, Identifiable, Sendable {
     case classic, bass, lead, pad, pluck, bells, crushed, trance, acid, vowels
+    case fmPiano, fmBass, fmBell, fmBrass, fmOrgan, fmPad
 
     var id: Self { self }
 
@@ -23,7 +26,35 @@ enum Preset: CaseIterable, Identifiable, Sendable {
         case .trance: "Trance"
         case .acid: "Acid"
         case .vowels: "Vowels"
+        case .fmPiano: "FM Piano"
+        case .fmBass: "FM Bass"
+        case .fmBell: "FM Bell"
+        case .fmBrass: "FM Brass"
+        case .fmOrgan: "FM Organ"
+        case .fmPad: "FM Pad"
         }
+    }
+
+    /// The DX7 alone, playing `patch`: the oscillators silent, the filter
+    /// open, and the voice's envelope out of the way of the patch's own,
+    /// closing over `release` once a key is let go.
+    private static func fm(_ patch: DX7Patch, release: Double, reverb: Float, delay: Float = 0) -> SynthSettings {
+        var s = SynthSettings()
+        for index in s.oscillators.indices {
+            s.oscillators[index].level = 0
+        }
+        s.fmLevel = 1
+        s.fmPatch = patch
+        s.filter = .lowPass
+        s.cutoff = 16_000
+        s.resonance = 0
+        s.envelopeAmount = 0
+        s.amplitude = EnvelopeSettings(attack: 0.001, decay: 0.1, sustain: 1, release: release)
+        s.drive = .off
+        s.driveAmount = 0
+        s.delayMix = delay
+        s.reverbMix = reverb
+        return s
     }
 
     var settings: SynthSettings {
@@ -31,6 +62,20 @@ enum Preset: CaseIterable, Identifiable, Sendable {
         switch self {
         case .classic:
             break
+        case .fmPiano:
+            return Preset.fm(.electricPiano, release: 0.4, reverb: 0.2)
+        case .fmBass:
+            s = Preset.fm(.bass, release: 0.3, reverb: 0.05)
+            s.octave = -1
+            return s
+        case .fmBell:
+            return Preset.fm(.bell, release: 3, reverb: 0.35, delay: 0.15)
+        case .fmBrass:
+            return Preset.fm(.brass, release: 0.5, reverb: 0.2)
+        case .fmOrgan:
+            return Preset.fm(.organ, release: 0.08, reverb: 0.25)
+        case .fmPad:
+            return Preset.fm(.pad, release: 3.5, reverb: 0.4, delay: 0.1)
         case .bass:
             s.filterEnvelope = EnvelopeSettings(attack: 0.002, decay: 0.18, sustain: 0.1, release: 0.15)
             s.oscillators = [

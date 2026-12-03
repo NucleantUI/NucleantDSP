@@ -33,6 +33,7 @@ let package = Package(
             name: "Synth",
             dependencies: [
                 .product(name: "NucleantDSP", package: "NucleantDSP"),
+                .product(name: "NucleantFM", package: "NucleantDSP"),
                 .product(name: "NucleantAudio", package: "NucleantAudio"),
                 .product(name: "NucleantUI", package: "NucleantUI"),
             ],

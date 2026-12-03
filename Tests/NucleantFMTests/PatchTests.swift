@@ -34,6 +34,19 @@ import Testing
         #expect(patch[operator: 1] == patch.op1)
     }
 
+    @Test func anAlgorithmSaysWhichOperatorsAreHeard() {
+        func carriers(_ algorithm: Int) -> [Int] {
+            var patch = DX7Patch()
+            patch.algorithm = algorithm
+            return (1...6).filter { patch.isCarrier(operator: $0) }
+        }
+        #expect(carriers(1) == [1, 3])
+        #expect(carriers(5) == [1, 3, 5])
+        #expect(carriers(16) == [1])
+        #expect(carriers(22) == [1, 3, 4, 5])
+        #expect(carriers(32) == [1, 2, 3, 4, 5, 6])
+    }
+
     @Test func anOperatorsRatioIsItsCoarseAndFine() {
         #expect(DX7Operator(coarse: 1, fine: 0).ratio == 1)
         #expect(DX7Operator(coarse: 0, fine: 0).ratio == 0.5)

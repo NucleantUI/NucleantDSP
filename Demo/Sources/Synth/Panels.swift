@@ -4,12 +4,13 @@
 //
 //  A panel per stage of the sound: the voice's three oscillators (beside
 //  the scope, SynthView), and under them, a page at a time in a TabView,
-//  its filter and envelopes, the drive, the EQ and the output, and the
-//  delay and the reverb.
+//  its filter and envelopes, the drive, the EQ and the output, the delay
+//  and the reverb, and the DX7: its voice, and one of its operators.
 //
 
 import Foundation
 import NucleantDSP
+import NucleantFM
 import NucleantUI
 
 /// A titled box of controls. A picker that goes with the title (`accessory`)
@@ -121,15 +122,18 @@ struct OscillatorRow {
 
 /// The pages of panels under the oscillators, one shown at a time in a
 /// `TabView`: the filter and the envelopes; the drive, the EQ and the
-/// output; the delay and the reverb.
+/// output; the delay and the reverb; the DX7's voice; and its operators,
+/// one at a time.
 enum ControlPage: CaseIterable, Hashable, Sendable {
-    case filter, tone, space
+    case filter, tone, space, fm, fmOperator
 
     var title: String {
         switch self {
         case .filter: "Filter & Envelopes"
         case .tone: "Drive, EQ & Output"
         case .space: "Delay & Reverb"
+        case .fm: "FM Voice"
+        case .fmOperator: "FM Operators"
         }
     }
 }
@@ -140,9 +144,15 @@ enum ControlPage: CaseIterable, Hashable, Sendable {
 struct Controls {
     @Bindable var model: SynthModel
     let page: ControlPage
+    /// The DX7 operator the operators' page shows, 1…6.
+    @Binding var fmOperator: Int
 
     var body: some View {
         switch page {
+        case .fm:
+            FMVoicePage(model: model)
+        case .fmOperator:
+            FMOperatorPage(model: model, number: $fmOperator)
         case .filter:
             HStack(spacing: 12) {
                 Panel("Filter") {
@@ -224,6 +234,118 @@ struct Controls {
     }
 }
 
+/// The DX7 as a whole: how loud it is beside the oscillators, its patch,
+/// how its operators are wired, and its LFO.
+@View
+struct FMVoicePage {
+    @Bindable var model: SynthModel
+
+    var body: some View {
+        let patch = model.settings.fmPatch
+        HStack(spacing: 12) {
+            Panel("DX7") {
+                Picker(selection: model.fmPatchName) {
+                    ForEach(SynthModel.fmPatches.map(\.name), id: \.self) { name in
+                        Text(name).tag(name)
+                    }
+                }
+                .frame(width: 150)
+            } content: {
+                HStack(spacing: 4) {
+                    Knob(title: "Level", position: model.knob(\.fmLevel, .linear(0...1)),
+                         text: model.settings.fmLevel.percentText, tint: Theme.fm)
+                    Knob(title: "Algorithm", position: model.knob(\.fmPatch.algorithm, 1...32),
+                         text: "\(patch.algorithm)", tint: Theme.fm)
+                    Knob(title: "Feedback", position: model.knob(\.fmPatch.feedback, 0...7),
+                         text: "\(patch.feedback)", tint: Theme.fm)
+                    Knob(title: "Transpose", position: model.knob(\.fmPatch.transpose, -24...24),
+                         text: patch.transpose.signedText, bipolar: true, tint: Theme.fm)
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            Panel("LFO") {
+                Picker(selection: $model.settings.fmPatch.lfo.waveform) {
+                    ForEach(DX7LFO.Waveform.allCases, id: \.self) { waveform in
+                        Text(waveform.name).fixedSize().tag(waveform)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+            } content: {
+                HStack(spacing: 4) {
+                    Knob(title: "Speed", position: model.knob(\.fmPatch.lfo.speed, 0...99),
+                         text: "\(patch.lfo.speed)", tint: Theme.fm)
+                    Knob(title: "Delay", position: model.knob(\.fmPatch.lfo.delay, 0...99),
+                         text: "\(patch.lfo.delay)", tint: Theme.fm)
+                    Knob(title: "Vibrato", position: model.knob(\.fmPatch.lfo.pitchDepth, 0...99),
+                         text: "\(patch.lfo.pitchDepth)", tint: Theme.fm)
+                    Knob(title: "Depth", position: model.knob(\.fmPatch.pitchModulationSensitivity, 0...7),
+                         text: "\(patch.pitchModulationSensitivity)", tint: Theme.fm)
+                }
+            }
+        }
+    }
+}
+
+/// One of the DX7's six operators, chosen by its number: its level, its
+/// pitch against the note, and its envelope's four rates and levels.
+@View
+struct FMOperatorPage {
+    let model: SynthModel
+    @Binding var number: Int
+
+    var body: some View {
+        let patch = model.settings.fmPatch
+        let source = patch[operator: number]
+        HStack(spacing: 12) {
+            // A carrier is heard; a modulator changes a carrier's tone.
+            Panel(patch.isCarrier(operator: number) ? "Carrier" : "Modulator") {
+                Picker(selection: $number) {
+                    ForEach(1...6, id: \.self) { number in
+                        Text("\(number)").fixedSize().tag(number)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+            } content: {
+                HStack(spacing: 4) {
+                    Knob(title: "Level", position: model.knob(\.fmPatch[operator: number].outputLevel, 0...99),
+                         text: "\(source.outputLevel)", tint: Theme.fm)
+                    // The two together are the operator's pitch: shown as
+                    // the multiple of the note's it comes to, or in hertz.
+                    Knob(title: "Coarse", position: model.knob(\.fmPatch[operator: number].coarse, 0...31),
+                         text: source.pitchText, tint: Theme.fm)
+                    Knob(title: "Fine", position: model.knob(\.fmPatch[operator: number].fine, 0...99),
+                         text: "\(source.fine)", tint: Theme.fm)
+                    Knob(title: "Detune", position: model.knob(\.fmPatch[operator: number].detune, -7...7),
+                         text: source.detune.signedText, bipolar: true, tint: Theme.fm)
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            Panel("Envelope") {
+                HStack(spacing: 4) {
+                    Knob(title: "Rate 1", position: model.knob(\.fmPatch[operator: number].envelope.rate1, 0...99),
+                         text: "\(source.envelope.rate1)", tint: Theme.fm)
+                    Knob(title: "Level 1", position: model.knob(\.fmPatch[operator: number].envelope.level1, 0...99),
+                         text: "\(source.envelope.level1)", tint: Theme.envelope)
+                    Knob(title: "Rate 2", position: model.knob(\.fmPatch[operator: number].envelope.rate2, 0...99),
+                         text: "\(source.envelope.rate2)", tint: Theme.fm)
+                    Knob(title: "Level 2", position: model.knob(\.fmPatch[operator: number].envelope.level2, 0...99),
+                         text: "\(source.envelope.level2)", tint: Theme.envelope)
+                    Knob(title: "Rate 3", position: model.knob(\.fmPatch[operator: number].envelope.rate3, 0...99),
+                         text: "\(source.envelope.rate3)", tint: Theme.fm)
+                    Knob(title: "Level 3", position: model.knob(\.fmPatch[operator: number].envelope.level3, 0...99),
+                         text: "\(source.envelope.level3)", tint: Theme.envelope)
+                    Knob(title: "Rate 4", position: model.knob(\.fmPatch[operator: number].envelope.rate4, 0...99),
+                         text: "\(source.envelope.rate4)", tint: Theme.fm)
+                    Knob(title: "Level 4", position: model.knob(\.fmPatch[operator: number].envelope.level4, 0...99),
+                         text: "\(source.envelope.level4)", tint: Theme.envelope)
+                }
+            }
+        }
+    }
+}
+
 /// The three bands and the tilt, after the drive.
 @View
 struct EqualizerPanel {
@@ -272,6 +394,22 @@ struct EnvelopePanel {
 }
 
 extension SynthModel {
+    /// The DX7 patches the demo offers: NucleantFM's own, and the init
+    /// voice to build one from.
+    static let fmPatches = DX7Patch.library + [DX7Patch()]
+
+    /// The DX7's patch by its name: choosing one takes all of it.
+    var fmPatchName: Binding<String> {
+        Binding(
+            get: { self.settings.fmPatch.name },
+            set: { name in
+                if let patch = SynthModel.fmPatches.first(where: { $0.name == name }) {
+                    self.settings.fmPatch = patch
+                }
+            }
+        )
+    }
+
     /// The setting at `path`, for a control to change.
     func binding<Value>(_ path: WritableKeyPath<SynthSettings, Value>) -> Binding<Value> {
         Binding(
@@ -310,6 +448,33 @@ extension OscillatorSettings {
         case .pulse: String(format: "%.0f%%", (0.5 - 0.45 * shape) * 100)
         case .supersaw: String(format: "%.0f%%", shape * 100)
         default: "–"
+        }
+    }
+}
+
+extension DX7LFO.Waveform {
+    var name: String {
+        switch self {
+        case .triangle: "Tri"
+        case .sawtoothDown: "Down"
+        case .sawtoothUp: "Up"
+        case .square: "Sqr"
+        case .sine: "Sin"
+        case .sampleAndHold: "S&H"
+        }
+    }
+}
+
+extension DX7Operator {
+    /// The operator's pitch: the multiple of the note's it plays, or the
+    /// hertz it stays at.
+    var pitchText: String {
+        switch mode {
+        case .ratio:
+            return String(format: "×%.2f", ratio)
+        case .fixed:
+            let hertz = pow(10, Double(min(max(coarse, 0), 31) & 3) + Double(min(max(fine, 0), 99)) / 100)
+            return hertz >= 1_000 ? String(format: "%.1f kHz", hertz / 1_000) : String(format: "%.0f Hz", hertz)
         }
     }
 }

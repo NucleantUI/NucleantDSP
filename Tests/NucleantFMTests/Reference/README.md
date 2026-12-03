@@ -6,6 +6,12 @@ commit c314161a), built by itself from its C++ with standard tuning.
 `ReferenceTests` plays the same case through `DX7` and expects every block
 to be the same, sample for sample.
 
+One line of the original was changed for these renders, as it is in
+`DX7`: a note counts as playing while an operator that reaches the output
+still has a level to play. The original also counts the modulators that
+add to a bus, so in some algorithms a note that can no longer be heard
+goes on being played.
+
 The patches in them were written for these tests, some of them at random.
 
 All values are little-endian:

@@ -2,15 +2,17 @@
 //  Engine.swift
 //  Synth
 //
-//  The sound: eight voices, each three oscillators mixed, through a filter
-//  and an envelope; the voices summed, then through a drive, and a chain of
-//  an EQ, a delay, a reverb and a low cut. Every part is one of
-//  NucleantDSP's processors; this file only wires them together.
+//  The sound: eight voices, each three oscillators and a DX7 mixed, through
+//  a filter and an envelope; the voices summed, then through a drive, and a
+//  chain of an EQ, a delay, a reverb and a low cut. Every part is one of
+//  NucleantDSP's processors, the DX7 NucleantFM's; this file only wires
+//  them together.
 //  It runs on the audio thread, inside NucleantAudio's `AudioPlayer`.
 //
 
 import Foundation
 import NucleantDSP
+import NucleantFM
 
 /// What one of a voice's oscillators plays: NucleantDSP's `Oscillator`
 /// waveforms, a `PulseOscillator` or a `Supersaw`.
@@ -66,6 +68,12 @@ struct SynthSettings: Sendable, Equatable {
     ]
     /// Octaves up or down from the keyboard's own.
     var octave = 0
+
+    /// 0…1: how loud every voice's DX7 is in its mix, beside the
+    /// oscillators. At 0 it is not played at all.
+    var fmLevel: Float = 0
+    /// What the DX7 sounds like.
+    var fmPatch = DX7Patch.electricPiano
 
     var filter: FilterKind = .ladder
     /// In hertz, before the envelope opens it further.
@@ -227,19 +235,23 @@ struct VoiceOscillator: AudioProcessor {
     }
 }
 
-/// One note: three oscillators mixed, a filter its own envelope opens, and an
-/// envelope for its level, rendered in mono.
+/// One note: three oscillators and a DX7 mixed, a filter its own envelope
+/// opens, and an envelope for its level, rendered in mono.
 struct Voice: Sendable {
     /// The MIDI note it plays, or nil while free.
     var note: Int?
     /// When it was started, to steal the oldest when every voice is busy.
     var startedAt = 0
 
-    /// Each made on its own, so none shares another's buffers.
-    var oscillators = Mixer {
+    /// The three oscillators (`inputs.0`), each made on its own, so none
+    /// shares another's buffers, and the DX7 (`inputs.1`). The DX7 has its
+    /// own envelopes, and goes through the filter and the voice's envelope
+    /// like the oscillators.
+    var sources = Mixer {
         ForEach(0..<3) { _ in
             VoiceOscillator()
         }
+        DX7()
     }
     var stateVariable = StateVariableFilter(cutoff: 1_000)
     var ladder = LadderFilter(cutoff: 1_000)
@@ -263,33 +275,46 @@ struct Voice: Sendable {
     /// envelope: short enough that a fast attack still sweeps.
     static let block = 64
 
-    mutating func open() {
+    /// Starts the voice's note, the DX7's too where it is in the mix.
+    mutating func open(settings: SynthSettings) {
         amplitude.open()
         filterEnvelope.open()
+        if let note, settings.fmLevel > 0 {
+            sources.inputs.1.source.patch = settings.fmPatch
+            sources.inputs.1.source.open(note: note + 12 * settings.octave)
+        }
     }
 
     mutating func close() {
         amplitude.close()
         filterEnvelope.close()
+        sources.inputs.1.source.close()
     }
 
     mutating func reset() {
         amplitude.reset()
         filterEnvelope.reset()
+        sources.inputs.1.source.reset()
     }
 
     mutating func render(into samples: UnsafeMutableBufferPointer<Float>, settings: SynthSettings, sampleRate: Double) {
         guard let note else { return }
         // Each oscillator at the note, moved by its own tuning.
         let pitch = Double(note + 12 * settings.octave - 69)
-        for index in oscillators.inputs.indices where index < settings.oscillators.count {
+        for index in sources.inputs.0.indices where index < settings.oscillators.count {
             let tuning = settings.oscillators[index]
             let semitones = pitch + Double(tuning.semitones) + Double(tuning.cents) / 100
-            oscillators.inputs[index].source.wave = tuning.waveform
-            oscillators.inputs[index].source.frequency = Float(440 * pow(2, semitones / 12))
-            oscillators.inputs[index].source.shape = tuning.shape
-            oscillators.inputs[index].level = tuning.level
+            sources.inputs.0[index].source.wave = tuning.waveform
+            sources.inputs.0[index].source.frequency = Float(440 * pow(2, semitones / 12))
+            sources.inputs.0[index].source.shape = tuning.shape
+            sources.inputs.0[index].level = tuning.level
         }
+        // The DX7: a change of its patch is heard in the note that plays.
+        // One of its voices is about as loud as an oscillator at 1.6.
+        if sources.inputs.1.source.patch != settings.fmPatch {
+            sources.inputs.1.source.patch = settings.fmPatch
+        }
+        sources.inputs.1.level = settings.fmLevel * 1.6
         Voice.set(&amplitude, to: settings.amplitude)
         Voice.set(&filterEnvelope, to: settings.filterEnvelope)
 
@@ -308,12 +333,17 @@ struct Voice: Sendable {
             let opening = pow(2, 5 * Double(settings.envelopeAmount) * Double(filterEnvelope.level))
             let cutoff = Float(min(Double(settings.cutoff) * opening, 18_000))
 
-            oscillators.process(into: &block, channels: 1, sampleRate: sampleRate)
+            sources.process(into: &block, channels: 1, sampleRate: sampleRate)
             filter(&block, cutoff: cutoff, settings: settings, sampleRate: sampleRate)
             amplitude.process(into: &block, channels: 1, sampleRate: sampleRate)
             start = end
         }
-        if !amplitude.isActive { self.note = nil }
+        // Free again once its envelope has closed, or, where the DX7 is
+        // all there is to hear, once the DX7's own envelopes have.
+        let isAllFM = settings.fmLevel > 0 && settings.oscillators.allSatisfy { $0.level == 0 }
+        if !amplitude.isActive || (isAllFM && !sources.inputs.1.source.isActive) {
+            self.note = nil
+        }
     }
 
     /// The block through the chosen filter, at `cutoff`.
@@ -432,7 +462,7 @@ struct SynthEngine: AudioProcessor {
         }
         voices[index].note = note
         voices[index].startedAt = started
-        voices[index].open()
+        voices[index].open(settings: settings)
     }
 
     mutating func noteOff(_ note: Int) {

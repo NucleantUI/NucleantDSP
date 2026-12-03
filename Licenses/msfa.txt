@@ -21,7 +21,9 @@ and what depends on it are kept by each voice rather than in globals. The
 LFO belongs to the voice. Notes can be opened at a frequency. Microtuning,
 MTS-ESP and MPE are left out. A parameter changed while a note plays
 restarts only the envelopes it reaches. An envelope's waits last as long at
-every sample rate. Each file names the file it was rewritten from.
+every sample rate. A note is over once the operators that reach the output
+are, whatever its modulators still do. Each file names the file it was
+rewritten from.
 
 The copyright notices of those files:
 

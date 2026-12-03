@@ -7,8 +7,10 @@
 //  License 2.0, see Licenses/msfa.txt). Changed: it reads a `DX7Patch`
 //  rather than a voice's bytes; a note can have any pitch, the nearest key
 //  standing in for the scaling; a parameter changed while it plays
-//  restarts only the envelopes whose values changed; microtuning, MTS-ESP
-//  and MPE are left out.
+//  restarts only the envelopes whose values changed; a note is over once
+//  the operators that reach the output are, where the original also waits
+//  for modulators that add to a bus; microtuning, MTS-ESP and MPE are left
+//  out.
 //
 
 import Foundation
@@ -89,7 +91,7 @@ struct Note: Sendable {
     /// Whether any operator that is heard still has a level to play.
     func isPlaying(tables: Tables) -> Bool {
         guard isStarted else { return false }
-        for index in 0..<6 where tables.algorithms[algorithm * 6 + index] & 0x04 != 0 {
+        for index in 0..<6 where tables.algorithms[algorithm * 6 + index] & 0x03 == 0 {
             if parts[index].envelope.isActive { return true }
         }
         return false

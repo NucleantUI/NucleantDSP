@@ -236,7 +236,11 @@ struct Voice: Sendable {
     var startedAt = 0
 
     /// Each made on its own, so none shares another's buffers.
-    var oscillators = Mixer((0..<3).map { _ in VoiceOscillator() })
+    var oscillators = Mixer {
+        for _ in 0..<3 {
+            VoiceOscillator()
+        }
+    }
     var stateVariable = StateVariableFilter(cutoff: 1_000)
     var ladder = LadderFilter(cutoff: 1_000)
     var moog = MoogLadder(cutoff: 1_000, drive: 1.5)

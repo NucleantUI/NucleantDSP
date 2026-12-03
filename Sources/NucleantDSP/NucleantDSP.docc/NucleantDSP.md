@@ -130,6 +130,10 @@ your browser.
 
 - ``AudioProcessorBuilder``
 - ``ProcessorTuple``
+- ``ContentTuple``
+- ``ConditionalProcessors``
+- ``ProcessorArray``
+- ``ProcessorContent``
 - ``ChainContent``
 - ``MixerSources``
 - ``MixerPass``

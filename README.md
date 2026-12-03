@@ -57,6 +57,25 @@ player.withProcessor { voice in
 }
 ```
 
+A line of a block can be an `if`, an `if`-`else` or a `for`. The block is
+run once, when the `Chain` or `Mixer` is made, so an `if` says whether its
+processors are there and a `for` how many there are. An `if` is reached as
+an optional and a `for` as an array:
+
+```swift
+var oscillators = Mixer(levels: [0.3, 0.2, 0.1]) {
+    Oscillator(.sawtooth, frequency: 110)
+    if hasSub {
+        Oscillator(.square, frequency: 55)
+    }
+    for ratio in [2, 3, 4] as [Float] {
+        Oscillator(.sine, frequency: 110 * ratio)
+    }
+}
+oscillators.inputs.1?.level = 0.3
+oscillators.inputs.2[0].source.frequency = 221
+```
+
 ## Processors
 
 | Processor | Written in | What it does |

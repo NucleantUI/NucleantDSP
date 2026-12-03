@@ -368,3 +368,333 @@ private struct Counter: AudioProcessor {
         #expect(render(&mixer, silence(512)).allSatisfy { $0 == 4.25 })
     }
 }
+
+// MARK: - if and for in a Chain
+
+@Suite struct ChainControlFlowTests {
+    @Test(arguments: [true, false]) func ifRunsItsProcessorsWhenTheyAreThere(_ isThere: Bool) {
+        var chain = Chain {
+            Constant(value: 1)
+            if isThere {
+                Offset(amount: 0.5)
+            }
+            Gain(level: 0.5)
+        }
+        #expect(render(&chain, silence(512)).allSatisfy { $0 == (isThere ? 0.75 : 0.5) })
+        #expect((chain.processors.1 != nil) == isThere)
+
+        chain.processors.1?.amount = 1
+        #expect(render(&chain, silence(512)).allSatisfy { $0 == (isThere ? 1 : 0.5) })
+        #expect(chain.processors.1?.buffers == (isThere ? 2 : nil))
+        #expect(chain.processors.0.value == 1)
+        #expect(chain.processors.2.level == 0.5)
+    }
+
+    @Test(arguments: [true, false]) func ifElseRunsTheSideTaken(_ isFirst: Bool) {
+        var chain = Chain {
+            Constant(value: 1)
+            if isFirst {
+                Offset(amount: 1)
+            } else {
+                Flip(isFlipped: true)
+                Offset(amount: -1)
+            }
+        }
+        // 1 + 1, or 1 upside down and 1 less.
+        #expect(render(&chain, silence(512)).allSatisfy { $0 == (isFirst ? 2 : -2) })
+        #expect((chain.processors.1.first != nil) == isFirst)
+        #expect((chain.processors.1.second != nil) == !isFirst)
+
+        chain.processors.1.first?.amount = 2
+        chain.processors.1.second?.1.amount = -2
+        // The flip is off for its second buffer.
+        #expect(render(&chain, silence(512)).allSatisfy { $0 == (isFirst ? 3 : -1) })
+        #expect(chain.processors.1.first?.buffers == (isFirst ? 2 : nil))
+        #expect(chain.processors.1.second?.0.isFlipped == (isFirst ? nil : true))
+        #expect(chain.processors.1.second?.1.buffers == (isFirst ? nil : 2))
+    }
+
+    @Test(arguments: [0, 1, 2]) func elseIfRunsTheOneTaken(_ choice: Int) {
+        var chain = Chain {
+            if choice == 0 {
+                Constant(value: 1)
+            } else if choice == 1 {
+                Constant(value: 2)
+            } else {
+                Constant(value: 3)
+            }
+            Gain(level: 2)
+        }
+        #expect(render(&chain, silence(512)).allSatisfy { $0 == Float(2 * (choice + 1)) })
+        // Three sides are an `if`-`else` of the first two, and the third.
+        #expect((chain.processors.0.first?.first != nil) == (choice == 0))
+        #expect((chain.processors.0.first?.second != nil) == (choice == 1))
+        #expect((chain.processors.0.second != nil) == (choice == 2))
+    }
+
+    @Test func forRunsEveryOneInOrder() {
+        var chain = Chain {
+            Constant(value: 1)
+            for amount in [1, 2, 3] as [Float] {
+                Offset(amount: amount)
+                Gain(level: 2)
+            }
+        }
+        // ((1 + 1) × 2 + 2) × 2 + 3) × 2.
+        #expect(render(&chain, silence(512)).allSatisfy { $0 == 30 })
+        #expect(chain.processors.1.count == 3)
+        #expect(chain.processors.1[1].0.amount == 2)
+
+        chain.processors.1[2].0.amount = 0
+        #expect(render(&chain, silence(512)).allSatisfy { $0 == 24 })
+        #expect(chain.processors.1.allSatisfy { $0.0.buffers == 2 })
+    }
+
+    @Test func forOfOneProcessorIsAnArrayOfIt() {
+        var chain = Chain {
+            Constant(value: 1)
+            for amount in [1, 2, 3] as [Float] {
+                Offset(amount: amount)
+            }
+        }
+        #expect(render(&chain, silence(512)).allSatisfy { $0 == 7 })
+        chain.processors.1[0].amount = 10
+        chain.processors.1.removeLast()
+        #expect(render(&chain, silence(512)).allSatisfy { $0 == 13 })
+    }
+
+    @Test func forOfNoneLeavesTheBuffer() {
+        let none: [Float] = []
+        var chain = Chain {
+            for amount in none {
+                Offset(amount: amount)
+            }
+        }
+        let input = sine(440, frames: 1_024)
+        #expect(render(&chain, input) == input)
+        #expect(chain.processors.isEmpty)
+    }
+
+    @Test(arguments: [true, false]) func aBlockCanStartWithAnIf(_ isThere: Bool) {
+        var chain = Chain {
+            if isThere {
+                Constant(value: 2)
+            }
+            for _ in 0..<2 {
+                Gain(level: 0.5)
+            }
+            if !isThere {
+                Offset(amount: 1)
+            }
+        }
+        #expect(render(&chain, silence(512)).allSatisfy { $0 == (isThere ? 0.5 : 1) })
+    }
+
+    @Test func ifsAndForsGoInsideEachOther() {
+        var chain = Chain {
+            Constant(value: 0)
+            for step in 0..<4 {
+                if step.isMultiple(of: 2) {
+                    Offset(amount: 1)
+                } else {
+                    for _ in 0..<step {
+                        Offset(amount: 10)
+                    }
+                }
+            }
+        }
+        // 1, 10, 1, three tens.
+        #expect(render(&chain, silence(512)).allSatisfy { $0 == 42 })
+        #expect(chain.processors.1.count == 4)
+        #expect(chain.processors.1[3].second?.count == 3)
+        chain.processors.1[3].second?[1].amount = 0
+        chain.processors.1[0].first?.amount = 0
+        #expect(render(&chain, silence(512)).allSatisfy { $0 == 31 })
+    }
+
+    @Test func playsEveryLineWhereItIsStored() {
+        // A byte, an optional, a byte, an array, a byte, the other side of
+        // an `if`-`else`: each one's own state moves on over four buffers.
+        let isThere = true
+        var chain = Chain {
+            Flip()
+            if isThere {
+                Counter(capacity: 2_048)
+            }
+            Flip()
+            for _ in 0..<2 {
+                Offset(amount: 1)
+                Flip()
+            }
+            Flip()
+            if !isThere {
+                Constant(value: 0)
+            } else {
+                Offset(amount: 1)
+            }
+        }
+        let output = render(&chain, silence(2_048))
+        // The counter and three more. On every other buffer the flips are
+        // on, and the two offsets between them cancel each other: one more.
+        #expect(output == (0..<2_048).map { Float($0) + (($0 / 512).isMultiple(of: 2) ? 3 : 1) })
+        #expect(chain.processors.1?.played == (0..<2_048).map { Float($0) })
+        #expect(chain.processors.3.map(\.0.buffers) == [4, 4])
+        #expect(chain.processors.5.second?.buffers == 4)
+        #expect(chain.processors.5.first == nil)
+        #expect(!chain.processors.0.isFlipped)
+        #expect(!chain.processors.4.isFlipped)
+    }
+}
+
+// MARK: - if and for in a Mixer
+
+@Suite struct MixerControlFlowTests {
+    @Test(arguments: [true, false]) func ifMixesItsInputsInWhenTheyAreThere(_ isThere: Bool) {
+        var mixer = Mixer(levels: [1, 0.5]) {
+            Gain(level: 1)
+            if isThere {
+                Gain(level: 1)
+                Offset(amount: 0)
+            }
+        }
+        // Not there, it adds nothing: not even the sound as it came.
+        let input = sine(440, frames: 4_800)
+        let output = render(&mixer, input)
+        for index in input.indices {
+            #expect(abs(output[index] - (isThere ? 2 : 1) * input[index]) < 1e-6)
+        }
+        // Both of the `if`'s inputs at its line's level.
+        #expect(mixer.inputs.0.level == 1)
+        #expect(mixer.inputs.1?.0.level == (isThere ? 0.5 : nil))
+        #expect(mixer.inputs.1?.1.level == (isThere ? 0.5 : nil))
+    }
+
+    @Test(arguments: [true, false]) func ifElseMixesInTheSideTaken(_ isFirst: Bool) {
+        var mixer = Mixer(levels: [1, 2]) {
+            Constant(value: 1)
+            if isFirst {
+                Constant(value: 0.5)
+            } else {
+                Offset(amount: 0.25)
+                Constant(value: 1)
+            }
+        }
+        #expect(render(&mixer, silence(512)).allSatisfy { $0 == (isFirst ? 2 : 3.5) })
+        #expect(mixer.inputs.1.first?.level == (isFirst ? 2 : nil))
+        #expect(mixer.inputs.1.second?.1.level == (isFirst ? nil : 2))
+
+        mixer.inputs.1.first?.source.value = 1
+        mixer.inputs.1.second?.0.source.amount = 0.75
+        #expect(render(&mixer, silence(512)).allSatisfy { $0 == (isFirst ? 3 : 4.5) })
+    }
+
+    @Test func forMixesInEveryOne() {
+        var mixer = Mixer(levels: [1, 0.5]) {
+            Constant(value: 1)
+            for value in [1, 2, 3] as [Float] {
+                Constant(value: value)
+            }
+            Offset(amount: 0.25)
+        }
+        // 1, half of 1 + 2 + 3, and 0.25 at the 1 past the levels' end.
+        #expect(render(&mixer, silence(512)).allSatisfy { $0 == 4.25 })
+        #expect(mixer.inputs.1.count == 3)
+        #expect(mixer.inputs.1.allSatisfy { $0.level == 0.5 })
+        #expect(mixer.inputs.2.level == 1)
+
+        // One of them down to nothing, over the next buffer.
+        mixer.inputs.1[2].level = 0
+        mixer.inputs.1[0].source.value = 3
+        let ramp = render(&mixer, silence(512))
+        #expect(abs(ramp[255] - 4.5) < 1e-5)
+        #expect(ramp[511] == 3.75)
+        #expect(render(&mixer, silence(512)).allSatisfy { $0 == 3.75 })
+    }
+
+    @Test func forOfSeveralProcessorsMixesThemAll() {
+        var mixer = Mixer(levels: [2]) {
+            for value in [1, 2] as [Float] {
+                Constant(value: value)
+                Offset(amount: value / 4)
+            }
+        }
+        // Twice 1 + 0.25 + 2 + 0.5.
+        #expect(render(&mixer, silence(512)).allSatisfy { $0 == 7.5 })
+        #expect(mixer.inputs[1].0.source.value == 2)
+        #expect(mixer.inputs[1].1.level == 2)
+    }
+
+    @Test func forOfNoneLeavesSilence() {
+        var mixer = Mixer {
+            for value in [Float]() {
+                Constant(value: value)
+            }
+        }
+        #expect(render(&mixer, sine(440, frames: 1_024)).allSatisfy { $0 == 0 })
+    }
+
+    @Test func playsEveryLineWhereItIsStored() {
+        let isThere = true
+        var mixer = Mixer {
+            Flip()
+            if isThere {
+                Counter(capacity: 2_048)
+            }
+            Flip()
+            for _ in 0..<2 {
+                Offset(amount: 1)
+            }
+            if !isThere {
+                Constant(value: 0)
+            } else {
+                Offset(amount: 1)
+            }
+        }
+        let output = render(&mixer, silence(2_048))
+        // The flips leave silence; the counter and three offsets add up.
+        #expect(output == (0..<2_048).map { Float($0) + 3 })
+        #expect(mixer.inputs.1?.source.played == (0..<2_048).map { Float($0) })
+        #expect(mixer.inputs.3.map(\.source.buffers) == [4, 4])
+        #expect(mixer.inputs.4.second?.source.buffers == 4)
+        #expect(!mixer.inputs.0.source.isFlipped)
+        #expect(!mixer.inputs.2.source.isFlipped)
+    }
+
+    @Test func aVoiceWithIfsAndFors() {
+        let hasSub = true
+        var voice = Chain {
+            Mixer(levels: [0.4, 0.2, 0.1]) {
+                Oscillator(.sawtooth, frequency: 110)
+                if hasSub {
+                    Oscillator(.square, frequency: 55)
+                }
+                for ratio in [2, 3, 4] as [Float] {
+                    Oscillator(.sine, frequency: 110 * ratio)
+                }
+            }
+            for frequency in [200, 800, 3_200] as [Float] {
+                Biquad(.peak(decibels: 3), frequency: frequency)
+            }
+            if hasSub {
+                SoftSaturation(drive: 4)
+            } else {
+                CubicClipper(drive: 2)
+            }
+            Gain(level: 0.5)
+        }
+        let output = render(&voice, silence(4_800))
+        #expect(output.contains { $0 != 0 })
+        #expect(output.allSatisfy { $0.isFinite })
+
+        voice.processors.0.inputs.1?.level = 0.3
+        voice.processors.0.inputs.2[0].source.frequency = 221
+        voice.processors.1[0].frequency = 250
+        voice.processors.2.first?.drive = 8
+        #expect(voice.processors.2.first?.drive == 8)
+        #expect(voice.processors.2.second == nil)
+        #expect(voice.processors.0.inputs.1?.level == 0.3)
+        #expect(voice.processors.0.inputs.2[0].source.frequency == 221)
+        #expect(voice.processors.1[0].frequency == 250)
+        #expect(render(&voice, silence(4_800)).allSatisfy { $0.isFinite })
+    }
+}

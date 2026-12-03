@@ -21,25 +21,25 @@ import AudioProtocols
 /// What the block is for is up to who takes it: a ``Chain`` runs its
 /// processors one after the other, a ``Mixer`` adds them together.
 ///
-/// A line can also be an `if`, an `if`-`else` or a `for`, with a block of
-/// its own:
+/// A line can also be an `if`, an `if`-`else` or a ``ForEach``, with a
+/// block of its own:
 ///
 ///     var voice = Chain {
 ///         Oscillator(.sawtooth, frequency: 110)
 ///         if isWarm {
 ///             SoftSaturation(drive: 4)
 ///         }
-///         for frequency in [200, 800, 3_200] as [Float] {
+///         ForEach([200, 800, 3_200]) { frequency in
 ///             Biquad(.peak(decibels: 3), frequency: frequency)
 ///         }
 ///     }
 ///
 /// The block is run once, when the `Chain` or `Mixer` is made: an `if` says
-/// whether its processors are there at all, a `for` how many there are.
+/// whether its processors are there at all, a `ForEach` how many there are.
 /// They are reached the same way, by the line's place: an `if` as an
-/// optional (`voice.processors.1?.drive`), a `for` as an array
+/// optional (`voice.processors.1?.drive`), a `ForEach` as an array
 /// (`voice.processors.2[0].frequency`), and an `if`-`else` as a
-/// ``ConditionalProcessors``.
+/// ``ConditionalProcessors``. A `for` loop does what a `ForEach` does.
 @resultBuilder
 public struct AudioProcessorBuilder {
     public static func buildBlock() -> ProcessorTuple< > {
@@ -62,8 +62,8 @@ public struct AudioProcessorBuilder {
         ProcessorTuple((repeat each accumulated.value, next))
     }
 
-    // From its first `if` or `for` on, a block is a `ContentTuple`: a part
-    // for every line, a processor alone being a `ProcessorTuple` of one.
+    // From its first `if` or `ForEach` on, a block is a `ContentTuple`: a
+    // part for every line, a processor alone being a `ProcessorTuple` of one.
 
     public static func buildPartialBlock<Content: ProcessorContent>(
         first: Content
@@ -112,15 +112,16 @@ public struct AudioProcessorBuilder {
         ConditionalProcessors(second: second)
     }
 
-    /// A `for`: its block, once for every time round.
-    public static func buildArray<Content: ProcessorContent>(_ contents: [Content]) -> ProcessorArray<Content> {
-        ProcessorArray(contents)
+    /// A `for`: its block, once for every time round, as a ``ForEach`` of
+    /// them.
+    public static func buildArray<Content: ProcessorContent>(_ contents: [Content]) -> ForEach<Content> {
+        ForEach(contents)
     }
 }
 
 /// What an ``AudioProcessorBuilder`` block builds, and what each of its
-/// `if`s and `for`s builds of its own block: something a ``Chain`` can run
-/// and a ``Mixer`` can mix.
+/// `if`s and ``ForEach``s builds of its own block: something a ``Chain``
+/// can run and a ``Mixer`` can mix.
 public typealias ProcessorContent = ChainContent & MixerSources
 
 /// The processors written in an ``AudioProcessorBuilder`` block, in the order
@@ -137,9 +138,9 @@ public struct ProcessorTuple<each Processor: AudioProcessor>: Sendable {
 }
 
 /// The lines of an ``AudioProcessorBuilder`` block that has an `if` or a
-/// `for` in it, in the order they were written: a ``ProcessorTuple`` of one
-/// for a processor, an optional for an `if`, a ``ConditionalProcessors``
-/// for an `if`-`else`, a ``ProcessorArray`` for a `for`.
+/// ``ForEach`` in it, in the order they were written: a ``ProcessorTuple``
+/// of one for a processor, an optional for an `if`, a
+/// ``ConditionalProcessors`` for an `if`-`else`, and the `ForEach`.
 ///
 /// Like `ProcessorTuple`, it is what the block hands to a ``Chain`` or a
 /// ``Mixer``, and plays nothing itself.
@@ -148,16 +149,6 @@ public struct ContentTuple<each Content: ProcessorContent>: Sendable {
 
     public init(_ value: (repeat each Content)) {
         self.value = (repeat each value)
-    }
-}
-
-/// What a `for` in an ``AudioProcessorBuilder`` block builds: its block, once
-/// for every time round. A ``Chain`` and a ``Mixer`` keep it as an array.
-public struct ProcessorArray<Content: ProcessorContent>: Sendable {
-    public let elements: [Content]
-
-    public init(_ elements: [Content]) {
-        self.elements = elements
     }
 }
 

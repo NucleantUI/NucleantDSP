@@ -22,8 +22,8 @@ import AudioProtocols
 /// places: `processors` is that processor.
 ///
 /// An `if` in the block is run through when its processors are there, and
-/// a `for` runs every one of its, in order. They are reached by their
-/// line's place too: an `if` as an optional, a `for` as an array, an
+/// a ``ForEach`` runs every one of its, in order. They are reached by their
+/// line's place too: an `if` as an optional, a `ForEach` as an array, an
 /// `if`-`else` as a ``ConditionalProcessors``.
 ///
 ///     var voice = Chain {
@@ -31,7 +31,7 @@ import AudioProtocols
 ///         if isWarm {
 ///             SoftSaturation(drive: 4)
 ///         }
-///         for frequency in [200, 800, 3_200] as [Float] {
+///         ForEach([200, 800, 3_200]) { frequency in
 ///             Biquad(.peak(decibels: 3), frequency: frequency)
 ///         }
 ///     }
@@ -53,11 +53,11 @@ public struct Chain<Content: ChainContent>: AudioProcessor {
 }
 
 /// What a ``Chain`` can run: the processors of an ``AudioProcessorBuilder``
-/// block, or of an `if` or a `for` in one. A `Chain` asks it how they are
+/// block, or of an `if` or a ``ForEach`` in one. A `Chain` asks it how they are
 /// stored and to run them; nothing of it is for use anywhere else.
 public protocol ChainContent: Sendable {
     /// The processors as a `Chain` holds them: a tuple, each of its own
-    /// type; an optional of them for an `if`, an array for a `for`.
+    /// type; an optional of them for an `if`, an array for a ``ForEach``.
     associatedtype Processors: Sendable
 
     var _processors: Processors { get }
@@ -143,8 +143,8 @@ extension ConditionalProcessors: ChainContent where First: ChainContent, Second:
     }
 }
 
-/// A `for`: the processors of every time round, one after the other.
-extension ProcessorArray: ChainContent {
+/// The processors of every element, one after the other.
+extension ForEach: ChainContent {
     public var _processors: [Content.Processors] { elements.map(\._processors) }
 
     public static func _process(

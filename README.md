@@ -57,10 +57,10 @@ player.withProcessor { voice in
 }
 ```
 
-A line of a block can be an `if`, an `if`-`else` or a `for`. The block is
-run once, when the `Chain` or `Mixer` is made, so an `if` says whether its
-processors are there and a `for` how many there are. An `if` is reached as
-an optional and a `for` as an array:
+A line of a block can be an `if`, an `if`-`else` or a `ForEach`. The block
+is run once, when the `Chain` or `Mixer` is made, so an `if` says whether
+its processors are there and a `ForEach` how many there are. An `if` is
+reached as an optional and a `ForEach` as an array:
 
 ```swift
 var oscillators = Mixer(levels: [0.3, 0.2, 0.1]) {
@@ -68,7 +68,7 @@ var oscillators = Mixer(levels: [0.3, 0.2, 0.1]) {
     if hasSub {
         Oscillator(.square, frequency: 55)
     }
-    for ratio in [2, 3, 4] as [Float] {
+    ForEach([2, 3, 4]) { ratio in
         Oscillator(.sine, frequency: 110 * ratio)
     }
 }
@@ -97,6 +97,7 @@ oscillators.inputs.2[0].source.frequency = 221
 | `Oversampled` | Swift | Any processor at 2, 4, 8 or 16 times the output's rate, through polyphase half-band filters ([musicdsp](https://www.musicdsp.org/en/latest/Filters/39-polyphase-filters.html)). |
 | `Then` | Swift | Two processors, one after the other. |
 | `Chain` | Swift | A block of processors, one after the other, each of its own type. |
+| `ForEach` | Swift | In a block: its own block of processors, once for every element of some data. |
 | `Mixer` | Swift | Several processors side by side, each handed the same buffer, added together at their own levels: oscillators mixed, or effects in parallel. From an array, or a block of processors each of its own type. |
 | `StateVariableFilter` | Vult | Low-, high- and band-pass, and notch ([svf.vult](Vult/filters/svf.vult)). |
 | `LadderFilter` | Vult | A four-pole low-pass with resonance ([ladder.vult](Vult/filters/ladder.vult)). |

@@ -125,12 +125,12 @@ let voice = Chain {
 `voice.processors.0.inputs.1.source` is the supersaw, and
 `voice.processors.1.cutoff` the filter's cutoff.
 
-## Use if and for in a block
+## Use if and ForEach in a block
 
-A line of a block can be an `if`, an `if`-`else` or a `for`, with a block
-of its own. The block is run once, when the ``Chain`` or ``Mixer`` is made:
-an `if` says whether its processors are there at all, and a `for` how many
-there are.
+A line of a block can be an `if`, an `if`-`else` or a ``ForEach``, with a
+block of its own. The block is run once, when the ``Chain`` or ``Mixer`` is
+made: an `if` says whether its processors are there at all, and a `ForEach`
+how many there are, one for every element of its data.
 
 ```swift
 var voice = Chain {
@@ -139,11 +139,11 @@ var voice = Chain {
         if hasSub {
             Oscillator(.square, frequency: 55)
         }
-        for ratio in [2, 3, 4] as [Float] {
+        ForEach([2, 3, 4]) { ratio in
             Oscillator(.sine, frequency: 110 * ratio)
         }
     }
-    for frequency in [200, 800, 3_200] as [Float] {
+    ForEach([200, 800, 3_200]) { frequency in
         Biquad(.peak(decibels: 3), frequency: frequency)
     }
     if isWarm {
@@ -155,20 +155,22 @@ var voice = Chain {
 ```
 
 A ``Chain`` runs an `if`'s processors when they are there, and every one
-of a `for`'s, in order. A ``Mixer`` mixes them all in, and an `if` that is
-not there adds nothing. A level in `levels` is a line's: the three sines
+of a `ForEach`'s, in order. A ``Mixer`` mixes them all in, and an `if` that
+is not there adds nothing. A level in `levels` is a line's: the three sines
 above all start at 0.1.
 
 Each line keeps its number in the block, and is reached by it:
 
 - An `if` is an optional: `voice.processors.0.inputs.1?.level = 0.3`.
-- A `for` is an array: `voice.processors.1[0].frequency = 250`, and
+- A `ForEach` is an array: `voice.processors.1[0].frequency = 250`, and
   `voice.processors.0.inputs.2[1].level` for the second sine.
 - An `if`-`else` is a ``ConditionalProcessors``, whose `first` is the
   `if`'s side and `second` the `else`'s; the side not taken is nil:
   `voice.processors.2.first?.drive = 8`.
 - A block of several lines inside one is a tuple, as everywhere:
-  `processors.1[0].1` is the second line of a `for`'s first time round.
+  `processors.1[0].1` is the second line of a `ForEach`'s first element.
+
+A `for` loop in a block does what a `ForEach` does.
 
 ## Oversample what adds harmonics
 

@@ -25,17 +25,17 @@ import AudioProtocols
 ///     oscillators.inputs.1.source.frequency = 111
 ///
 /// An `if` in the block is mixed in when its processors are there, and a
-/// `for` mixes in every one of its. They are reached by their line's place
-/// too: an `if` as an optional, a `for` as an array, an `if`-`else` as a
-/// ``ConditionalProcessors``. A level in `levels` is a line's: every input
-/// of an `if` or a `for` starts at its line's level.
+/// ``ForEach`` mixes in every one of its. They are reached by their line's
+/// place too: an `if` as an optional, a `ForEach` as an array, an
+/// `if`-`else` as a ``ConditionalProcessors``. A level in `levels` is a
+/// line's: every input of an `if` or a `ForEach` starts at its line's level.
 ///
 ///     var oscillators = Mixer(levels: [0.4, 0.2, 0.1]) {
 ///         Oscillator(.sawtooth, frequency: 110)
 ///         if hasSub {
 ///             Oscillator(.square, frequency: 55)
 ///         }
-///         for ratio in [2, 3, 4] as [Float] {
+///         ForEach([2, 3, 4]) { ratio in
 ///             Oscillator(.sine, frequency: 110 * ratio)
 ///         }
 ///     }
@@ -181,12 +181,12 @@ public struct MixerPass {
 
 /// What a ``Mixer`` can mix: an array of processors of one type, or the
 /// processors of an ``AudioProcessorBuilder`` block, each of its own type,
-/// or of an `if` or a `for` in one. A `Mixer` asks it how its inputs are
+/// or of an `if` or a ``ForEach`` in one. A `Mixer` asks it how its inputs are
 /// stored and to mix them; nothing of it is for use anywhere else.
 public protocol MixerSources: Sendable {
     /// The sources as a `Mixer` holds them, each in a ``MixerInput`` with
     /// its level: an array of them, or a tuple; an optional of them for an
-    /// `if`, an array for a `for`.
+    /// `if`, an array for a ``ForEach``.
     associatedtype Inputs: Sendable
 
     /// Each source at the level at its place in `levels`, or `level` past
@@ -273,8 +273,8 @@ extension ConditionalProcessors: MixerSources where First: MixerSources, Second:
     }
 }
 
-/// A `for`: the inputs of every time round, all mixed in.
-extension ProcessorArray: MixerSources {
+/// The inputs of every element, all mixed in.
+extension ForEach: MixerSources {
     public func _inputs(levels: [Float], otherwise level: Float) -> [Content.Inputs] {
         elements.map { $0._inputs(levels: levels, otherwise: level) }
     }

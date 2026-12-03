@@ -660,7 +660,7 @@ private struct Counter: AudioProcessor {
         #expect(!mixer.inputs.2.source.isFlipped)
     }
 
-    @Test func aVoiceWithIfsAndFors() {
+    @Test func aVoiceWithIfsAndForEaches() {
         let hasSub = true
         var voice = Chain {
             Mixer(levels: [0.4, 0.2, 0.1]) {
@@ -668,11 +668,11 @@ private struct Counter: AudioProcessor {
                 if hasSub {
                     Oscillator(.square, frequency: 55)
                 }
-                for ratio in [2, 3, 4] as [Float] {
+                ForEach([2, 3, 4]) { ratio in
                     Oscillator(.sine, frequency: 110 * ratio)
                 }
             }
-            for frequency in [200, 800, 3_200] as [Float] {
+            ForEach([200, 800, 3_200]) { frequency in
                 Biquad(.peak(decibels: 3), frequency: frequency)
             }
             if hasSub {
@@ -696,5 +696,147 @@ private struct Counter: AudioProcessor {
         #expect(voice.processors.0.inputs.2[0].source.frequency == 221)
         #expect(voice.processors.1[0].frequency == 250)
         #expect(render(&voice, silence(4_800)).allSatisfy { $0.isFinite })
+    }
+}
+
+// MARK: - ForEach
+
+@Suite struct ForEachTests {
+    @Test func inAChainRunsEveryOneInOrder() {
+        var chain = Chain {
+            Constant(value: 1)
+            ForEach([1, 2, 3]) { amount in
+                Offset(amount: amount)
+                Gain(level: 2)
+            }
+        }
+        // ((1 + 1) × 2 + 2) × 2 + 3) × 2.
+        #expect(render(&chain, silence(512)).allSatisfy { $0 == 30 })
+        #expect(chain.processors.1.count == 3)
+        #expect(chain.processors.1[1].0.amount == 2)
+
+        chain.processors.1[2].0.amount = 0
+        #expect(render(&chain, silence(512)).allSatisfy { $0 == 24 })
+        #expect(chain.processors.1.allSatisfy { $0.0.buffers == 2 })
+    }
+
+    @Test func inAMixerMixesInEveryOneAtItsLinesLevel() {
+        var mixer = Mixer(levels: [1, 0.5]) {
+            Constant(value: 1)
+            ForEach([1, 2, 3]) { value in
+                Constant(value: value)
+            }
+        }
+        #expect(render(&mixer, silence(512)).allSatisfy { $0 == 4 })
+        #expect(mixer.inputs.1.count == 3)
+        #expect(mixer.inputs.1.allSatisfy { $0.level == 0.5 })
+
+        mixer.inputs.1[2].level = 0
+        mixer.inputs.1[0].source.value = 3
+        _ = render(&mixer, silence(512))
+        #expect(render(&mixer, silence(512)).allSatisfy { $0 == 3.5 })
+    }
+
+    @Test func playsWhatAForLoopPlays() {
+        var each = Chain {
+            Oscillator(.sawtooth, frequency: 110)
+            ForEach([200, 800, 3_200]) { frequency in
+                Biquad(.peak(decibels: 3), frequency: frequency)
+            }
+        }
+        var loop = Chain {
+            Oscillator(.sawtooth, frequency: 110)
+            for frequency in [200, 800, 3_200] as [Float] {
+                Biquad(.peak(decibels: 3), frequency: frequency)
+            }
+        }
+        let output = render(&each, silence(4_800))
+        #expect(output == render(&loop, silence(4_800)))
+        #expect(output.contains { $0 != 0 })
+        // The same type, either way.
+        loop = each
+        #expect(loop.processors.1[1].frequency == 800)
+    }
+
+    @Test func numbersWrittenOutAreFloats() {
+        var mixer = Mixer {
+            ForEach([1, 2.5, 3]) { value in
+                Constant(value: value)
+            }
+            // Another type when it is said, or is what the data is.
+            ForEach([1, 2] as [Int]) { index in
+                Constant(value: Float(index * 10))
+            }
+            ForEach(["4", "5"]) { text in
+                Constant(value: Float(text) ?? 0)
+            }
+        }
+        #expect(render(&mixer, silence(512)).allSatisfy { $0 == 45.5 })
+        #expect(mixer.inputs.0[1].source.value == 2.5)
+    }
+
+    @Test func takesAnySequence() {
+        var chain = Chain {
+            Constant(value: 0)
+            ForEach(0..<4) { _ in
+                Offset(amount: 1)
+            }
+            ForEach(stride(from: 10, through: 30, by: 10)) { amount in
+                Offset(amount: Float(amount))
+            }
+            ForEach([Float]()) { amount in
+                Offset(amount: amount)
+            }
+        }
+        #expect(render(&chain, silence(512)).allSatisfy { $0 == 64 })
+        #expect(chain.processors.1.count == 4)
+        #expect(chain.processors.2.map(\.amount) == [10, 20, 30])
+        #expect(chain.processors.3.isEmpty)
+    }
+
+    @Test func aloneInABlockIsTheArray() {
+        var mixer = Mixer(levels: [0.5]) {
+            ForEach(0..<3) { index in
+                Constant(value: Float(index))
+            }
+        }
+        #expect(render(&mixer, silence(512)).allSatisfy { $0 == 1.5 })
+        #expect(mixer.inputs.count == 3)
+        for index in mixer.inputs.indices { mixer.inputs[index].source.value = 1 }
+        #expect(render(&mixer, silence(512)).allSatisfy { $0 == 1.5 })
+    }
+
+    @Test func takesIfsAndForEachesInItsBlock() {
+        var mixer = Mixer {
+            ForEach(0..<4) { step in
+                if step.isMultiple(of: 2) {
+                    Constant(value: 1)
+                } else {
+                    ForEach(0..<step) { _ in
+                        Constant(value: 10)
+                    }
+                }
+            }
+        }
+        // 1, 10, 1, three tens.
+        #expect(render(&mixer, silence(512)).allSatisfy { $0 == 42 })
+        #expect(mixer.inputs[3].second?.count == 3)
+        #expect(mixer.inputs[0].first?.source.value == 1)
+    }
+
+    @Test func carriesOnWhereItIsStored() {
+        var chain = Chain {
+            ForEach(0..<1) { _ in
+                Counter(capacity: 2_048)
+            }
+            ForEach(0..<2) { _ in
+                Offset(amount: 1)
+                Flip()
+            }
+        }
+        _ = render(&chain, silence(2_048))
+        #expect(chain.processors.0[0].played == (0..<2_048).map { Float($0) })
+        #expect(chain.processors.1.map(\.0.buffers) == [4, 4])
+        #expect(chain.processors.1.allSatisfy { !$0.1.isFlipped })
     }
 }

@@ -237,7 +237,7 @@ struct Voice: Sendable {
 
     /// Each made on its own, so none shares another's buffers.
     var oscillators = Mixer {
-        for _ in 0..<3 {
+        ForEach(0..<3) { _ in
             VoiceOscillator()
         }
     }

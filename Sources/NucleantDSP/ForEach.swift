@@ -34,8 +34,6 @@ import AudioProtocols
 /// The data is any sequence: `ForEach(0..<3) { index in … }`. Numbers
 /// written out in an array are Floats, as processors take them; say so for
 /// another type: `ForEach([1, 2, 3] as [Int])`.
-///
-/// A `for` loop in a block builds a `ForEach` too.
 public struct ForEach<Content: ProcessorContent>: Sendable {
     /// What the block built for each element, in the data's order.
     public let elements: [Content]
@@ -55,9 +53,5 @@ public struct ForEach<Content: ProcessorContent>: Sendable {
     /// frequencies and levels are.
     public init(_ values: [Float], @AudioProcessorBuilder _ content: (Float) -> Content) {
         self.elements = values.map(content)
-    }
-
-    public init(_ elements: [Content]) {
-        self.elements = elements
     }
 }

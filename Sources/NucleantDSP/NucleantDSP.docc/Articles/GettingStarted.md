@@ -170,8 +170,6 @@ Each line keeps its number in the block, and is reached by it:
 - A block of several lines inside one is a tuple, as everywhere:
   `processors.1[0].1` is the second line of a `ForEach`'s first element.
 
-A `for` loop in a block does what a `ForEach` does.
-
 ## Oversample what adds harmonics
 
 A waveshaper, or a filter that saturates, adds harmonics above what the

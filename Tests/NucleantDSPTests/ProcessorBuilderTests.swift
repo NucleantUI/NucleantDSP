@@ -369,7 +369,7 @@ private struct Counter: AudioProcessor {
     }
 }
 
-// MARK: - if and for in a Chain
+// MARK: - if and ForEach in a Chain
 
 @Suite struct ChainControlFlowTests {
     @Test(arguments: [true, false]) func ifRunsItsProcessorsWhenTheyAreThere(_ isThere: Bool) {
@@ -432,28 +432,10 @@ private struct Counter: AudioProcessor {
         #expect((chain.processors.0.second != nil) == (choice == 2))
     }
 
-    @Test func forRunsEveryOneInOrder() {
+    @Test func forEachOfOneProcessorIsAnArrayOfIt() {
         var chain = Chain {
             Constant(value: 1)
-            for amount in [1, 2, 3] as [Float] {
-                Offset(amount: amount)
-                Gain(level: 2)
-            }
-        }
-        // ((1 + 1) × 2 + 2) × 2 + 3) × 2.
-        #expect(render(&chain, silence(512)).allSatisfy { $0 == 30 })
-        #expect(chain.processors.1.count == 3)
-        #expect(chain.processors.1[1].0.amount == 2)
-
-        chain.processors.1[2].0.amount = 0
-        #expect(render(&chain, silence(512)).allSatisfy { $0 == 24 })
-        #expect(chain.processors.1.allSatisfy { $0.0.buffers == 2 })
-    }
-
-    @Test func forOfOneProcessorIsAnArrayOfIt() {
-        var chain = Chain {
-            Constant(value: 1)
-            for amount in [1, 2, 3] as [Float] {
+            ForEach([1, 2, 3]) { amount in
                 Offset(amount: amount)
             }
         }
@@ -463,10 +445,10 @@ private struct Counter: AudioProcessor {
         #expect(render(&chain, silence(512)).allSatisfy { $0 == 13 })
     }
 
-    @Test func forOfNoneLeavesTheBuffer() {
+    @Test func forEachOfNoneLeavesTheBuffer() {
         let none: [Float] = []
         var chain = Chain {
-            for amount in none {
+            ForEach(none) { amount in
                 Offset(amount: amount)
             }
         }
@@ -480,7 +462,7 @@ private struct Counter: AudioProcessor {
             if isThere {
                 Constant(value: 2)
             }
-            for _ in 0..<2 {
+            ForEach(0..<2) { _ in
                 Gain(level: 0.5)
             }
             if !isThere {
@@ -490,14 +472,14 @@ private struct Counter: AudioProcessor {
         #expect(render(&chain, silence(512)).allSatisfy { $0 == (isThere ? 0.5 : 1) })
     }
 
-    @Test func ifsAndForsGoInsideEachOther() {
+    @Test func ifsAndForEachesGoInsideEachOther() {
         var chain = Chain {
             Constant(value: 0)
-            for step in 0..<4 {
+            ForEach(0..<4) { step in
                 if step.isMultiple(of: 2) {
                     Offset(amount: 1)
                 } else {
-                    for _ in 0..<step {
+                    ForEach(0..<step) { _ in
                         Offset(amount: 10)
                     }
                 }
@@ -522,7 +504,7 @@ private struct Counter: AudioProcessor {
                 Counter(capacity: 2_048)
             }
             Flip()
-            for _ in 0..<2 {
+            ForEach(0..<2) { _ in
                 Offset(amount: 1)
                 Flip()
             }
@@ -546,7 +528,7 @@ private struct Counter: AudioProcessor {
     }
 }
 
-// MARK: - if and for in a Mixer
+// MARK: - if and ForEach in a Mixer
 
 @Suite struct MixerControlFlowTests {
     @Test(arguments: [true, false]) func ifMixesItsInputsInWhenTheyAreThere(_ isThere: Bool) {
@@ -588,10 +570,10 @@ private struct Counter: AudioProcessor {
         #expect(render(&mixer, silence(512)).allSatisfy { $0 == (isFirst ? 3 : 4.5) })
     }
 
-    @Test func forMixesInEveryOne() {
+    @Test func forEachMixesInEveryOne() {
         var mixer = Mixer(levels: [1, 0.5]) {
             Constant(value: 1)
-            for value in [1, 2, 3] as [Float] {
+            ForEach([1, 2, 3]) { value in
                 Constant(value: value)
             }
             Offset(amount: 0.25)
@@ -611,9 +593,9 @@ private struct Counter: AudioProcessor {
         #expect(render(&mixer, silence(512)).allSatisfy { $0 == 3.75 })
     }
 
-    @Test func forOfSeveralProcessorsMixesThemAll() {
+    @Test func forEachOfSeveralProcessorsMixesThemAll() {
         var mixer = Mixer(levels: [2]) {
-            for value in [1, 2] as [Float] {
+            ForEach([1, 2]) { value in
                 Constant(value: value)
                 Offset(amount: value / 4)
             }
@@ -624,9 +606,9 @@ private struct Counter: AudioProcessor {
         #expect(mixer.inputs[1].1.level == 2)
     }
 
-    @Test func forOfNoneLeavesSilence() {
+    @Test func forEachOfNoneLeavesSilence() {
         var mixer = Mixer {
-            for value in [Float]() {
+            ForEach([Float]()) { value in
                 Constant(value: value)
             }
         }
@@ -641,7 +623,7 @@ private struct Counter: AudioProcessor {
                 Counter(capacity: 2_048)
             }
             Flip()
-            for _ in 0..<2 {
+            ForEach(0..<2) { _ in
                 Offset(amount: 1)
             }
             if !isThere {
@@ -735,27 +717,6 @@ private struct Counter: AudioProcessor {
         mixer.inputs.1[0].source.value = 3
         _ = render(&mixer, silence(512))
         #expect(render(&mixer, silence(512)).allSatisfy { $0 == 3.5 })
-    }
-
-    @Test func playsWhatAForLoopPlays() {
-        var each = Chain {
-            Oscillator(.sawtooth, frequency: 110)
-            ForEach([200, 800, 3_200]) { frequency in
-                Biquad(.peak(decibels: 3), frequency: frequency)
-            }
-        }
-        var loop = Chain {
-            Oscillator(.sawtooth, frequency: 110)
-            for frequency in [200, 800, 3_200] as [Float] {
-                Biquad(.peak(decibels: 3), frequency: frequency)
-            }
-        }
-        let output = render(&each, silence(4_800))
-        #expect(output == render(&loop, silence(4_800)))
-        #expect(output.contains { $0 != 0 })
-        // The same type, either way.
-        loop = each
-        #expect(loop.processors.1[1].frequency == 800)
     }
 
     @Test func numbersWrittenOutAreFloats() {

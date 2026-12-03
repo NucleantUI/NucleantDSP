@@ -39,7 +39,7 @@ import AudioProtocols
 /// They are reached the same way, by the line's place: an `if` as an
 /// optional (`voice.processors.1?.drive`), a `ForEach` as an array
 /// (`voice.processors.2[0].frequency`), and an `if`-`else` as a
-/// ``ConditionalProcessors``. A `for` loop does what a `ForEach` does.
+/// ``ConditionalProcessors``.
 @resultBuilder
 public struct AudioProcessorBuilder {
     public static func buildBlock() -> ProcessorTuple< > {
@@ -110,12 +110,6 @@ public struct AudioProcessorBuilder {
         second: Second
     ) -> ConditionalProcessors<First, Second> {
         ConditionalProcessors(second: second)
-    }
-
-    /// A `for`: its block, once for every time round, as a ``ForEach`` of
-    /// them.
-    public static func buildArray<Content: ProcessorContent>(_ contents: [Content]) -> ForEach<Content> {
-        ForEach(contents)
     }
 }
 

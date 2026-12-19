@@ -1,13 +1,13 @@
 """A synth knob: a black cap with its pointer, inside a ring of light from
 the start of its travel to its value — or, bipolar, from the top either way.
 
-After the knobs on PyShader's "Knobs, encoders & sliders" page: the knob
+After the knobs on PySpirv's "Knobs, encoders & sliders" page: the knob
 turns 270°, 135° each way from the top, and value v (0..1) points at
 (2v - 1) · 0.75π, measured clockwise from the top.
 """
-from pyshader import *
-from pyshader.stdlib.fragment import sdf, light
-from pyshader.stdlib.fragment.matrix import rotate2d
+from pyspirv import *
+from pyspirv.stdlib.fragment import sdf, light
+from pyspirv.stdlib.fragment.matrix import rotate2d
 
 SWEEP = 0.75 * PI    # 270° of travel: 135° each way from the top
 RING = 0.36          # the radius the value ring runs on

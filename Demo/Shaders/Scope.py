@@ -6,8 +6,8 @@ middle; a pixel lights by its distance to the nearest of the line's segments.
 Only the segments within a couple of pixels' reach of its column are
 measured.
 """
-from pyshader import *
-from pyshader.stdlib.fragment import sdf, light
+from pyspirv import *
+from pyspirv.stdlib.fragment import sdf, light
 
 
 class Sample:

@@ -1,5 +1,5 @@
 # The demo's shaders import PySpirv's standard library: `uv sync` here puts
-# it in .venv, where pyspirvc finds it (Scripts/compile_shaders.py).
+# it in .venv, where pyspirvc finds it (Scripts/compile_demo_shaders.py).
 [project]
 name = "nucleantdsp-demo-shaders"
 version = "0.1.0"
@@ -8,6 +8,3 @@ dependencies = ["pyspirv", "pyspirv-stdlib"]
 
 [tool.uv]
 package = false
-
-[tool.uv.sources]
-pyspirv = { git = "https://github.com/NucleantUI/PySpirv" }

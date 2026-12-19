@@ -186,7 +186,7 @@ EQ, the delay, the reverb and a low cut. The panels after the oscillators
 are on tabs, two of them the DX7's: its voice, and its operators one at a
 time. Six of the presets are the DX7 alone.
 
-- Its knobs and scope are PyShader shaders (`Demo/Shaders`).
+- Its knobs and scope are PySpirv shaders (`Demo/Shaders`).
 - `Scripts/compile_demo_shaders.py` compiles them to SPIR-V, which is kept
   in the repository, so building the demo needs no shader compiler.
 

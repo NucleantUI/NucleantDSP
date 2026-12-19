@@ -1,6 +1,6 @@
 # The synth
 
-A polyphonic synth made of NucleantDSP's processors, with knobs and a scope drawn by PyShader.
+A polyphonic synth made of NucleantDSP's processors, with knobs and a scope drawn by PySpirv.
 
 @Metadata {
     @CallToAction(url: "/NucleantDSP/synth/", purpose: link, label: "Run in your browser")
@@ -91,11 +91,11 @@ sounding.
 labels over the chosen page, which the view keeps in its `@State`. A click
 on a label shows its page.
 
-**The knobs and the scope** are PyShader shaders (`Shaders/`), compiled to
+**The knobs and the scope** are PySpirv shaders (`Shaders/`), compiled to
 SPIR-V and drawn by NucleantUI's `Shader` view:
 
-- The knob is the first kind on PyShader's
-  [Knobs, encoders & sliders](https://nucleantui.github.io/PyShader/stdlib/encoders-sliders/)
+- The knob is the first kind on PySpirv's
+  [Knobs, encoders & sliders](https://nucleantui.github.io/PySpirv/stdlib/encoders-sliders/)
   page: a black cap inside a ring of light up to its value, built from the
   standard library's `sdf` and `light`.
 - The scope is handed the latest samples as they are. Each pixel lights by

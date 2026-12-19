@@ -37,7 +37,7 @@ let package = Package(
                 .product(name: "NucleantAudio", package: "NucleantAudio"),
                 .product(name: "NucleantUI", package: "NucleantUI"),
             ],
-            // The knob's and the scope's PyShader shaders, compiled to SPIR-V
+            // The knob's and the scope's PySpirv shaders, compiled to SPIR-V
             // by ../Scripts/compile_demo_shaders.py from Shaders/.
             resources: [.copy("Shaders")]
         ),

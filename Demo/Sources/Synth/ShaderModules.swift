@@ -5,7 +5,7 @@
 
 import Foundation
 
-/// The demo's PyShader shaders (Demo/Shaders), compiled to SPIR-V by
+/// The demo's PySpirv shaders (Demo/Shaders), compiled to SPIR-V by
 /// Scripts/compile_demo_shaders.py and kept in the bundle as Shaders/*.spv.
 final class ShaderModules: Sendable {
     static let shared = ShaderModules()

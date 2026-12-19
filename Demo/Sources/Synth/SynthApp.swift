@@ -5,7 +5,7 @@
 //  NucleantDSP's demo: a polyphonic synth whose every sound is one of
 //  NucleantDSP's processors (Engine.swift), played through NucleantAudio's
 //  AudioPlayer. Played from the keyboard on screen or the computer's keys;
-//  the knobs and the scope are PyShader shaders (Shaders/).
+//  the knobs and the scope are PySpirv shaders (Shaders/).
 //
 
 import NucleantDSP
